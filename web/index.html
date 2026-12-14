@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>성심당 모바일 대기·픽업</title>
+  <style>
+    body { font-family: sans-serif; max-width: 480px; margin: 0 auto; padding: 16px; background: #faf7f2; color: #333; }
+    h1 { text-align: center; color: #7a421d; margin-bottom: 8px; }
+    .card { background: #fff; border-radius: 10px; padding: 14px; margin-bottom: 14px; box-shadow: 0 2px 6px rgba(0,0,0,0.08); }
+    .bread-item { display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #eee; padding: 10px 0; }
+    .bread-item img { width: 56px; height: 56px; border-radius: 8px; object-fit: cover; margin-right: 10px; }
+    .bread-info { flex: 1; }
+    .sold-out { color: #d93025; font-weight: bold; }
+    .btn { width: 100%; padding: 12px; border: none; border-radius: 8px; background: #7a421d; color: #fff; font-size: 16px; cursor: pointer; margin-top: 8px; }
+    .btn:disabled { background: #ccc; }
+    input[type="text"], input[type="number"] { width: 100%; padding: 10px; box-sizing: border-box; margin: 6px 0; border: 1px solid #ccc; border-radius: 6px; }
+    .qty-input { width: 60px !important; text-align: center; }
+    .status-box { background: #fff8e6; border: 1px solid #f0c36d; padding: 12px; border-radius: 8px; margin-top: 10px; }
+  </style>
+</head>
+<body>
+  <h1>🥖 성심당 대기·픽업</h1>
+
+  <div class="card">
+    <h3>1. 이번 회차 빵 선택 및 예약</h3>
+    <div id="bread-list">불러오는 중...</div>
+    <input type="text" id="customer-name" placeholder="손님 이름(닉네임) 입력" />
+    <label style="display:block; margin: 8px 0; font-size: 14px;">
+      <input type="checkbox" id="pay-agree" /> [결제 안내] 매장 수령 시 현장 결제에 동의합니다. (예정 금액: <strong id="total-price">0</strong>원)
+    </label>
+    <button class="btn" onclick="submitReservation()">대기 번호 발급 및 예약</button>
+    <div id="reserve-result"></div>
+  </div>
+
+  <div class="card">
+    <h3>2. 내 대기 상태 조회</h3>
+    <input type="number" id="search-num" placeholder="발급받은 대기 번호 입력" />
+    <button class="btn" style="background:#444;" onclick="checkStatus()">상태 조회</button>
+    <div id="status-result"></div>
+  </div>
+
+  <script>
+    let breads = [];
+    const STATUS_MAP = { WAITING: "대기 중", CALLED: "호출됨 (매장으로 오세요!)", COMPLETED: "수령 완료" };
+
+    async function loadBreads() {
+      const res = await fetch("/api/breads");
+      breads = await res.json();
+      const list = document.getElementById("bread-list");
+      list.innerHTML = breads.map(b => `
+        <div class="bread-item">
+          <img src="${b.image_url}" alt="${b.name}" />
+          <div class="bread-info">
+            <div><strong>${b.name}</strong> (${b.price.toLocaleString()}원)</div>
+            <div>${b.is_sold_out ? '<span class="sold-out">품절</span>' : `남은 수량: <strong>${b.remaining_qty}개</strong>`}</div>
+          </div>
+          <input type="number" class="qty-input" id="qty-${b.id}" min="0" max="${b.remaining_qty}" value="0"
+            ${b.is_sold_out ? "disabled" : ""} onchange="calcTotal()" />
+        </div>
+      `).join("");
+      calcTotal();
+    }
+
+    function calcTotal() {
+      let total = 0;
+      breads.forEach(b => {
+        const el = document.getElementById(`qty-${b.id}`);
+        if (el) total += (parseInt(el.value || 0) * b.price);
+      });
+      document.getElementById("total-price").innerText = total.toLocaleString();
+    }
+
+    async function submitReservation() {
+      const name = document.getElementById("customer-name").value.trim();
+      const agree = document.getElementById("pay-agree").checked;
+      if (!name) return alert("이름을 입력해 주세요.");
+      if (!agree) return alert("현장 결제 안내에 동의해 주세요.");
+
+      const items = breads.map(b => ({
+        bread_id: b.id,
+        quantity: parseInt(document.getElementById(`qty-${b.id}`).value || 0)
+      })).filter(i => i.quantity > 0);
+
+      if (items.length === 0) return alert("빵을 1개 이상 선택해 주세요.");
+
+      const res = await fetch("/api/waitings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ channel: "MOBILE", customer_name: name, items })
+      });
+      const data = await res.json();
+      if (!res.ok) return alert(data.error || "예약 실패");
+
+      document.getElementById("reserve-result").innerHTML = `
+        <div class="status-box">
+          <strong>대기 번호: ${data.waiting_number}번</strong><br/>
+          현장 결제 예정 금액: ${data.total_price.toLocaleString()}원
+        </div>`;
+      document.getElementById("search-num").value = data.waiting_number;
+      loadBreads();
+      checkStatus();
+    }
+
+    async function checkStatus() {
+      const num = document.getElementById("search-num").value;
+      if (!num) return;
+      const res = await fetch(`/api/waitings/${num}`);
+      const data = await res.json();
+      if (!res.ok) {
+        document.getElementById("status-result").innerHTML = `<p class="sold-out">${data.error}</p>`;
+        return;
+      }
+      const itemStr = data.items.map(i => `${i.name} ${i.quantity}개`).join(", ");
+      document.getElementById("status-result").innerHTML = `
+        <div class="status-box">
+          <div><strong>대기 번호 ${data.waiting_number}번 (${data.customer_name})</strong></div>
+          <div>현재 상태: <strong>${STATUS_MAP[data.status]}</strong></div>
+          <div>내 앞 대기 인원: <strong>${data.ahead_count}명</strong></div>
+          <div>예약 내역: ${itemStr} (${data.total_price.toLocaleString()}원)</div>
+        </div>`;
+    }
+
+    loadBreads();
+    setInterval(loadBreads, 10000);
+  </script>
+</body>
+</html>

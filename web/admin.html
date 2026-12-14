@@ -65,8 +65,8 @@
 
     .wrap { max-width: 1140px; margin: 0 auto; padding: 20px 16px; }
 
-    .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 20px; }
-    @media (max-width: 720px) { .kpi-grid { grid-template-columns: repeat(2, 1fr); } }
+    .kpi-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; margin-bottom: 20px; }
+    @media (max-width: 900px) { .kpi-grid { grid-template-columns: repeat(2, 1fr); } }
     .kpi {
       background: var(--surface); border-radius: 16px; padding: 18px; border: 1px solid var(--border);
       box-shadow: 0 2px 8px rgba(0,0,0,0.03);
@@ -116,6 +116,7 @@
     }
     .btn:hover { opacity: 0.9; }
     .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-purple { background: #7C3AED; }
     .btn-blue { background: var(--blue); }
     .btn-green { background: var(--green); }
     .btn-red { background: var(--red); }
@@ -126,6 +127,7 @@
     .b-MOBILE { background: #DBEAFE; color: #1D4ED8; }
     .b-ONSITE { background: #FEF3C7; color: #B45309; }
     .s-WAITING { background: #EEF2FF; color: #3730A3; }
+    .s-CONFIRMED { background: #F3E8FF; color: #6D28D9; }
     .s-CALLED { background: #FEF3C7; color: #B45309; }
     .s-COMPLETED { background: #DCFCE7; color: #15803D; }
     .s-CANCELLED { background: #FEE2E2; color: #B91C1C; }
@@ -215,7 +217,8 @@
 
     <div class="wrap">
       <div class="kpi-grid">
-        <div class="kpi"><div class="kpi-label">현재 대기 인원</div><div class="kpi-val" id="kpi-wait" style="color:var(--blue);">0명</div></div>
+        <div class="kpi"><div class="kpi-label">접수 대기 (미확보)</div><div class="kpi-val" id="kpi-wait" style="color:var(--blue);">0명</div></div>
+        <div class="kpi"><div class="kpi-label">실물 확보·확정</div><div class="kpi-val" id="kpi-confirm" style="color:#7C3AED;">0명</div></div>
         <div class="kpi"><div class="kpi-label">매장 호출 중 (정원 5명)</div><div class="kpi-val" id="kpi-call" style="color:var(--amber);">0 / 5명</div></div>
         <div class="kpi"><div class="kpi-label">당일 수령 완료</div><div class="kpi-val" id="kpi-done" style="color:var(--green);">0명</div></div>
         <div class="kpi"><div class="kpi-label">남은 빵 총 수량</div><div class="kpi-val" id="kpi-stock" style="color:var(--brand);">0개</div></div>
@@ -236,14 +239,15 @@
             <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
               <label style="display:inline-flex; align-items:center; gap:6px; font-size:12.5px; font-weight:700; color:var(--brand); background:#FAF6F0; border:1px solid #E5D9CC; padding:7px 11px; border-radius:8px; cursor:pointer;">
                 <input type="checkbox" id="auto-call-toggle" checked onchange="saveAutoCallPref()" style="accent-color:var(--brand); width:15px; height:15px;" />
-                1명 완료·취소 시 다음 1명 자동 보충
+                1명 완료·취소 시 확정 대기자 1명 자동 보충
               </label>
-              <button class="btn btn-blue" id="btn-call-next" style="padding:9px 14px; font-size:13px;" onclick="callNextBatch(5)">📢 호출 정원 채우기 (최대 5명)</button>
+              <button class="btn btn-blue" id="btn-call-next" style="padding:9px 14px; font-size:13px;" onclick="callNextBatch(5)">📢 확정 대기자 호출 (정원 5명)</button>
             </div>
           </div>
           <div class="toolbar">
             <button class="filter-pill active" onclick="setFilter('ALL', this)">전체</button>
-            <button class="filter-pill" onclick="setFilter('WAITING', this)">대기 중</button>
+            <button class="filter-pill" onclick="setFilter('WAITING', this)">접수 대기</button>
+            <button class="filter-pill" onclick="setFilter('CONFIRMED', this)">확보·확정</button>
             <button class="filter-pill" onclick="setFilter('CALLED', this)">호출 중</button>
             <button class="filter-pill" onclick="setFilter('COMPLETED', this)">수령 완료</button>
             <button class="filter-pill" onclick="setFilter('CANCELLED', this)">취소/노쇼</button>
@@ -320,7 +324,7 @@
     let autoTimer = null;
     let mobileReservationEnabled = true;
 
-    const STATUS_MAP = { WAITING: "대기", CALLED: "호출", COMPLETED: "수령 완료", CANCELLED: "취소/노쇼" };
+    const STATUS_MAP = { WAITING: "접수 대기", CONFIRMED: "확보·확정", CALLED: "호출", COMPLETED: "수령 완료", CANCELLED: "취소/노쇼" };
     const PAY_MAP = {
       PAID_MOBILE: "모바일 결제 완료",
       UNPAID_RESERVED: "현장결제 예정",
@@ -540,14 +544,17 @@
       if (res.status === 401) return doLogout();
       cachedWaitings = await res.json();
 
+      const waitingCnt = cachedWaitings.filter(w => w.status === "WAITING").length;
+      const confirmedCnt = cachedWaitings.filter(w => w.status === "CONFIRMED").length;
       const calledCnt = cachedWaitings.filter(w => w.status === "CALLED").length;
-      document.getElementById("kpi-wait").textContent = `${cachedWaitings.filter(w => w.status === "WAITING").length}명`;
+      document.getElementById("kpi-wait").textContent = `${waitingCnt}명`;
+      document.getElementById("kpi-confirm").textContent = `${confirmedCnt}명`;
       document.getElementById("kpi-call").textContent = `${calledCnt} / 5명`;
       document.getElementById("kpi-done").textContent = `${cachedWaitings.filter(w => w.status === "COMPLETED").length}명`;
       const callBtn = document.getElementById("btn-call-next");
       if (callBtn) {
         const remainSlots = Math.max(0, 5 - calledCnt);
-        callBtn.textContent = remainSlots > 0 ? `📢 빈자리 ${remainSlots}명 호출 (정원 5명)` : "📢 호출 정원 가득 참 (5/5명)";
+        callBtn.textContent = remainSlots > 0 ? `📢 확정 대기자 ${remainSlots}명 호출 (정원 5명)` : "📢 호출 정원 가득 참 (5/5명)";
       }
       renderWaitings();
     }
@@ -572,12 +579,16 @@
             <td style="text-align:left;">${w.items.map(i => `${esc(i.name)} × ${i.quantity}`).join("<br/>")}</td>
             <td><strong>${w.total_price.toLocaleString()}원</strong><br/><span style="font-size:11.5px; font-weight:${w.payment_status === "PAID_MOBILE" ? "700" : "500"}; color:${w.payment_status === "PAID_MOBILE" ? "var(--green)" : "var(--muted)"};">${w.status === "CANCELLED" ? (w.payment_status === "REFUNDED" ? PAY_MAP.REFUNDED : "취소됨") : (PAY_MAP[w.payment_status] || "")}</span></td>
             <td style="color:var(--muted); font-size:12.5px;">${esc(w.created_at)}</td>
-            <td><span class="badge s-${w.status}">${STATUS_MAP[w.status]}</span></td>
+            <td><span class="badge s-${w.status}">${w.status === "CANCELLED" && w.cancel_reason === "OUT_OF_STOCK" ? "실물부족 취소" : STATUS_MAP[w.status]}</span></td>
             <td>
-              ${w.status === "WAITING" ? `<button class="btn btn-blue" onclick="changeStatus(${w.id},'CALLED')">호출</button>` : ""}
-              ${(w.status === "WAITING" || w.status === "CALLED") ? `
-                <button class="btn btn-green" style="margin-left:3px;" onclick="changeStatus(${w.id},'COMPLETED','${w.payment_status}')">${w.payment_status === "PAID_MOBILE" ? "픽업 완료" : "결제·완료"}</button>
-                <button class="btn btn-red" style="margin-left:3px;" onclick="cancelWaiting(${w.id}, ${w.waiting_number}, '${w.payment_status}')">취소·복구</button>
+              ${w.status === "WAITING" ? `
+                <button class="btn btn-purple" onclick="changeStatus(${w.id},'CONFIRMED')">확보·확정</button>
+                <button class="btn btn-gray" style="margin-left:3px;" onclick="cancelWaiting(${w.id}, ${w.waiting_number}, '${w.payment_status}', false)">확보불가·환불</button>
+              ` : ""}
+              ${w.status === "CONFIRMED" ? `<button class="btn btn-blue" onclick="changeStatus(${w.id},'CALLED')">호출</button>` : ""}
+              ${w.status === "CALLED" ? `<button class="btn btn-green" onclick="changeStatus(${w.id},'COMPLETED','${w.payment_status}')">${w.payment_status === "PAID_MOBILE" ? "픽업 완료" : "결제·완료"}</button>` : ""}
+              ${(w.status === "WAITING" || w.status === "CONFIRMED" || w.status === "CALLED") ? `
+                <button class="btn btn-red" style="margin-left:3px;" onclick="cancelWaiting(${w.id}, ${w.waiting_number}, '${w.payment_status}', true)">취소·복구</button>
               ` : `<span style="color:var(--muted); font-size:12.5px;">처리됨</span>`}
             </td>
           </tr>`).join("");
@@ -625,29 +636,49 @@
       });
       const data = await res.json();
       if (!res.ok) return showToast(data.error || "상태 변경 실패");
-      let msg = status === "CALLED"
-        ? "손님을 호출했습니다."
-        : (paymentStatus === "PAID_MOBILE" ? "모바일 선결제 건 픽업 완료 처리되었습니다." : "현장 결제 확인 및 수령 완료 처리되었습니다.");
+      let msg = "상태가 변경되었습니다.";
+      if (status === "CONFIRMED") msg = "실물 빵 확보 및 구매 확정 처리되었습니다.";
+      else if (status === "CALLED") msg = "확정된 손님을 매장으로 호출했습니다.";
+      else if (status === "COMPLETED") msg = paymentStatus === "PAID_MOBILE" ? "모바일 선결제 건 픽업 완료 처리되었습니다." : "현장 결제 확인 및 수령 완료 처리되었습니다.";
       if (data.auto_called_number) msg += ` · 다음 ${data.auto_called_number}번 자동 호출!`;
       showToast(msg);
       refreshAll();
     }
 
-    async function cancelWaiting(id, num, paymentStatus) {
-      const confirmMsg = paymentStatus === "PAID_MOBILE"
-        ? `${num}번 모바일 선결제 예약을 노쇼/취소(환불) 처리하고 빵 재고를 자동 복구하시겠습니까?`
-        : `${num}번 예약을 노쇼/취소 처리하고 빵 재고를 자동 복구하시겠습니까?`;
+    async function cancelWaiting(id, num, paymentStatus, restoreStock = true) {
+      let confirmMsg;
+      if (!restoreStock) {
+        confirmMsg = paymentStatus === "PAID_MOBILE"
+          ? `${num}번을 [실물 재고 부족]으로 취소·환불하시겠습니까?\n(유령 재고 방지를 위해 전산 재고는 복구되지 않습니다.)`
+          : `${num}번을 [실물 재고 부족]으로 취소하시겠습니까?\n(전산 재고는 복구되지 않습니다.)`;
+      } else {
+        confirmMsg = paymentStatus === "PAID_MOBILE"
+          ? `${num}번 모바일 선결제 예약을 노쇼/취소(환불) 처리하고 빵 재고를 자동 복구하시겠습니까?`
+          : `${num}번 예약을 노쇼/취소 처리하고 빵 재고를 자동 복구하시겠습니까?`;
+      }
       if (!confirm(confirmMsg)) return;
       const res = await fetch(`/api/admin/waitings/${id}/status`, {
         method: "PATCH",
         headers: getHeaders(),
-        body: JSON.stringify({ status: "CANCELLED", auto_call_next: isAutoCallEnabled() })
+        body: JSON.stringify({
+          status: "CANCELLED",
+          auto_call_next: isAutoCallEnabled(),
+          restore_stock: restoreStock,
+          cancel_reason: restoreStock ? "CUSTOMER_NOSHOW" : "OUT_OF_STOCK"
+        })
       });
       const data = await res.json();
       if (!res.ok) return showToast(data.error || "취소 처리 실패");
-      let msg = paymentStatus === "PAID_MOBILE"
-        ? `${num}번 취소·환불 완료 · 예약 빵 재고가 자동 복구되었습니다.`
-        : `${num}번 취소 완료 · 예약 빵 재고가 자동 복구되었습니다.`;
+      let msg;
+      if (!restoreStock) {
+        msg = paymentStatus === "PAID_MOBILE"
+          ? `${num}번 실물 부족 취소·환불 완료 (재고 미복구)`
+          : `${num}번 실물 부족 취소 완료 (재고 미복구)`;
+      } else {
+        msg = paymentStatus === "PAID_MOBILE"
+          ? `${num}번 취소·환불 완료 · 예약 빵 재고가 자동 복구되었습니다.`
+          : `${num}번 취소 완료 · 예약 빵 재고가 자동 복구되었습니다.`;
+      }
       if (data.auto_called_number) msg += ` · 다음 ${data.auto_called_number}번 자동 호출!`;
       showToast(msg);
       refreshAll();
@@ -679,7 +710,7 @@
           <td><span class="badge b-${w.channel}">${w.channel === "MOBILE" ? "모바일" : "현장"}</span></td>
           <td>${esc(w.customer_name)} (${esc(w.phone_last4)})</td>
           <td>${w.total_price.toLocaleString()}원 (${w.status === "CANCELLED" ? (w.payment_status === "REFUNDED" ? PAY_MAP.REFUNDED : "취소됨") : (PAY_MAP[w.payment_status] || "")})</td>
-          <td><span class="badge s-${w.status}">${STATUS_MAP[w.status]}</span></td>
+          <td><span class="badge s-${w.status}">${w.status === "CANCELLED" && w.cancel_reason === "OUT_OF_STOCK" ? "실물부족 취소" : STATUS_MAP[w.status]}</span></td>
         </tr>`).join("");
 
       document.getElementById("summary-area").innerHTML = `

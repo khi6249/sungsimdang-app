@@ -52,6 +52,20 @@ def ensure_schema():
                            ENUM('UNPAID_RESERVED', 'PAID_MOBILE', 'PAID_ONSITE', 'REFUNDED')
                            NOT NULL DEFAULT 'UNPAID_RESERVED'"""
                     )
+                cur.execute("SHOW COLUMNS FROM waitings LIKE 'status'")
+                scol = cur.fetchone()
+                if scol and "CONFIRMED" not in scol.get("Type", ""):
+                    cur.execute(
+                        """ALTER TABLE waitings
+                           MODIFY COLUMN status
+                           ENUM('WAITING', 'CONFIRMED', 'CALLED', 'COMPLETED', 'CANCELLED')
+                           NOT NULL DEFAULT 'WAITING'"""
+                    )
+                cur.execute("SHOW COLUMNS FROM waitings LIKE 'cancel_reason'")
+                if not cur.fetchone():
+                    cur.execute(
+                        "ALTER TABLE waitings ADD COLUMN cancel_reason VARCHAR(50) NULL DEFAULT NULL"
+                    )
                 cur.execute("SHOW INDEX FROM waitings")
                 existing = {row["Key_name"] for row in cur.fetchall()}
                 if "idx_waitings_active_lookup" not in existing:
@@ -220,13 +234,13 @@ def create_waiting():
                             "error": "현재 현장 혼잡으로 모바일 신규 예약이 일시 중단되었습니다. 매장 현장에서 접수해 주세요."
                         }), 503
 
-                    # 0) 진행 중(대기/호출) 중복 예약 차단 (같은 이름 + 전화번호 뒷 4자리)
+                    # 0) 진행 중(접수대기/확보확정/호출) 중복 예약 차단 (같은 이름 + 전화번호 뒷 4자리)
                     cur.execute(
                         """SELECT waiting_number, status FROM waitings
                            WHERE service_date = CURDATE()
                              AND customer_name = %s
                              AND phone_last4 = %s
-                             AND status IN ('WAITING', 'CALLED')
+                             AND status IN ('WAITING', 'CONFIRMED', 'CALLED')
                            LIMIT 1 FOR UPDATE""",
                         (customer_name, phone_last4)
                     )
@@ -333,10 +347,12 @@ def get_waiting_status(waiting_number):
                 return jsonify({"error": "오늘 발급된 대기 번호가 아닙니다."}), 404
 
             ahead_count = 0
-            if w["status"] == "WAITING":
+            if w["status"] in ("WAITING", "CONFIRMED"):
                 cur.execute(
                     """SELECT COUNT(*) AS cnt FROM waitings
-                       WHERE service_date = CURDATE() AND status = 'WAITING' AND id < %s""",
+                       WHERE service_date = CURDATE()
+                         AND status IN ('WAITING', 'CONFIRMED')
+                         AND id < %s""",
                     (w["id"],)
                 )
                 ahead_count = cur.fetchone()["cnt"]
@@ -347,6 +363,7 @@ def get_waiting_status(waiting_number):
             result = {
                 "waiting_number": w["waiting_number"],
                 "status": w["status"],
+                "cancel_reason": w.get("cancel_reason"),
                 "ahead_count": ahead_count,
                 "is_verified": is_verified,
                 "phone_mismatch": phone_mismatch
@@ -408,7 +425,9 @@ def update_waiting_status(waiting_id):
     payload = request.get_json(silent=True) or {}
     new_status = payload.get("status")
     auto_call_next = bool(payload.get("auto_call_next", False))
-    if new_status not in ("WAITING", "CALLED", "COMPLETED", "CANCELLED"):
+    restore_stock = bool(payload.get("restore_stock", True))
+    cancel_reason = (payload.get("cancel_reason") or ("OUT_OF_STOCK" if not restore_stock else "CUSTOMER_NOSHOW")).strip()[:50]
+    if new_status not in ("WAITING", "CONFIRMED", "CALLED", "COMPLETED", "CANCELLED"):
         return jsonify({"error": "잘못된 상태값입니다."}), 400
 
     conn = get_db()
@@ -438,16 +457,16 @@ def update_waiting_status(waiting_id):
                     (next_payment, waiting_id)
                 )
             elif new_status == "CANCELLED":
-                # 모바일 선결제 완료 건 취소 시 환불 상태(REFUNDED)로 전환
+                # 모바일 선결제 완료 건 취소 시 환불 상태(REFUNDED)로 전환 + 취소 사유 기록
                 next_payment = "REFUNDED" if prev_payment == "PAID_MOBILE" else prev_payment
                 cur.execute(
-                    "UPDATE waitings SET status = 'CANCELLED', payment_status = %s WHERE id = %s",
-                    (next_payment, waiting_id)
+                    "UPDATE waitings SET status = 'CANCELLED', payment_status = %s, cancel_reason = %s WHERE id = %s",
+                    (next_payment, cancel_reason, waiting_id)
                 )
             else:
                 cur.execute("UPDATE waitings SET status = %s WHERE id = %s", (new_status, waiting_id))
 
-            # 2) 호출 중이던 손님이 퇴장(완료/취소)하면, 정원 미만일 때 다음 대기자 1명만 자동 보충
+            # 2) 호출 중이던 손님이 퇴장(완료/취소)하면, 정원 미만일 때 실물 확보·확정(CONFIRMED)된 다음 1명만 자동 보충
             if auto_call_next and prev_status == "CALLED" and new_status in ("COMPLETED", "CANCELLED"):
                 cur.execute(
                     "SELECT COUNT(*) AS cnt FROM waitings WHERE service_date = CURDATE() AND status = 'CALLED'"
@@ -456,7 +475,7 @@ def update_waiting_status(waiting_id):
                 if remaining_called < MAX_CALLED_CAPACITY:
                     cur.execute(
                         """SELECT id, waiting_number FROM waitings
-                           WHERE service_date = CURDATE() AND status = 'WAITING'
+                           WHERE service_date = CURDATE() AND status = 'CONFIRMED'
                            ORDER BY id ASC
                            LIMIT 1 FOR UPDATE"""
                     )
@@ -465,8 +484,8 @@ def update_waiting_status(waiting_id):
                         cur.execute("UPDATE waitings SET status = 'CALLED' WHERE id = %s", (nxt["id"],))
                         auto_called_number = nxt["waiting_number"]
 
-            # 3) 노쇼/취소 시 예약했던 빵 수량을 bread_id 오름차순으로 잠그고 재고 복구
-            if new_status == "CANCELLED":
+            # 3) 노쇼/단순 취소(restore_stock=True) 시에만 재고 복구 / 실물 부족 취소(False)는 유령 재고 방지를 위해 복구 안 함
+            if new_status == "CANCELLED" and restore_stock:
                 cur.execute(
                     "SELECT bread_id, quantity FROM reservation_items WHERE waiting_id = %s ORDER BY bread_id ASC",
                     (waiting_id,)
@@ -482,7 +501,8 @@ def update_waiting_status(waiting_id):
         conn.commit()
         return jsonify({
             "message": "상태가 변경되었습니다.",
-            "auto_called_number": auto_called_number
+            "auto_called_number": auto_called_number,
+            "stock_restored": (new_status == "CANCELLED" and restore_stock)
         })
     except Exception as e:
         conn.rollback()
@@ -525,20 +545,29 @@ def call_next_waitings():
             to_call = min(count, available_slots)
             cur.execute(
                 """SELECT id, waiting_number FROM waitings
-                   WHERE service_date = CURDATE() AND status = 'WAITING'
+                   WHERE service_date = CURDATE() AND status = 'CONFIRMED'
                    ORDER BY id ASC
                    LIMIT %s FOR UPDATE""",
                 (to_call,)
             )
             targets = cur.fetchall()
             if not targets:
+                cur.execute(
+                    "SELECT COUNT(*) AS cnt FROM waitings WHERE service_date = CURDATE() AND status = 'WAITING'"
+                )
+                waiting_only = cur.fetchone()["cnt"]
                 conn.rollback()
+                msg = (
+                    f"확보·확정된 손님이 없습니다. 접수 대기 {waiting_only}명을 먼저 '확보·확정' 처리해 주세요."
+                    if waiting_only > 0
+                    else "호출할 대기 손님이 없습니다."
+                )
                 return jsonify({
                     "called_count": 0,
                     "called_numbers": [],
                     "current_called": current_called,
                     "max_called": MAX_CALLED_CAPACITY,
-                    "message": "호출할 대기 손님이 없습니다."
+                    "message": msg
                 })
 
             target_ids = [t["id"] for t in targets]
@@ -587,7 +616,7 @@ def admin_summary():
             bread_summary = cur.fetchall()
 
             cur.execute(
-                """SELECT waiting_number, channel, customer_name, phone_last4, total_price, payment_status, status
+                """SELECT waiting_number, channel, customer_name, phone_last4, total_price, payment_status, status, cancel_reason
                    FROM waitings
                    WHERE service_date = CURDATE()
                    ORDER BY waiting_number ASC"""

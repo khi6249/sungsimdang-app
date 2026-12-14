@@ -295,7 +295,7 @@
       </div>
       <label class="agree-box">
         <input type="checkbox" id="pay-agree" />
-        <span><strong>[모바일 결제 안내]</strong> 예약과 동시에 모바일 결제가 완료 처리되며(시연용 모의 결제), 호출 시 매장에서 별도 결제 없이 바로 픽업할 수 있습니다.</span>
+        <span><strong>[모바일 결제 및 재고 확보 안내]</strong> 예약 접수와 동시에 모바일 결제가 완료 처리되며(시연용 모의 결제), 직원이 실물 빵을 확보·포장한 뒤 <strong>구매 확정 → 호출</strong>이 진행됩니다. (실물 부족 시 자동 환불)</span>
       </label>
       <button class="btn-primary" id="btn-submit-reserve" onclick="submitReservation()">결제 완료 및 대기 번호 발급</button>
     </div>
@@ -547,16 +547,20 @@
       }
 
       const isCancelled = data.status === "CANCELLED";
-      const stepIdx = { WAITING: 0, CALLED: 1, COMPLETED: 2 }[data.status] ?? 0;
+      const stepIdx = { WAITING: 0, CONFIRMED: 1, CALLED: 2, COMPLETED: 3 }[data.status] ?? 0;
       const stepClass = i => i < stepIdx ? "done" : (i === stepIdx ? "current" : "");
 
       let bannerHtml = "";
       if (data.status === "WAITING") {
-        bannerHtml = `<div class="ahead-banner">내 앞 대기 인원 <strong>${data.ahead_count}명</strong></div>`;
+        bannerHtml = `<div class="ahead-banner">빵 확보 확인 중 · 내 앞 대기 <strong>${data.ahead_count}명</strong></div>`;
+      } else if (data.status === "CONFIRMED") {
+        bannerHtml = `<div class="ahead-banner" style="background:rgba(16,185,129,0.28);">✅ 빵 확보·구매 확정 · 내 앞 대기 <strong>${data.ahead_count}명</strong></div>`;
       } else if (data.status === "CALLED") {
         bannerHtml = `<div class="called-banner">🔔 호출되었습니다! 매장으로 와주세요</div>`;
       } else if (data.status === "COMPLETED") {
         bannerHtml = `<div class="ahead-banner">✅ 픽업 및 수령이 완료되었습니다</div>`;
+      } else if (data.cancel_reason === "OUT_OF_STOCK") {
+        bannerHtml = `<div class="cancel-banner">❌ 매장 실물 재고 부족으로 취소·환불되었습니다</div>`;
       } else {
         bannerHtml = `<div class="cancel-banner">❌ 취소 / 노쇼 처리된 대기 번호입니다</div>`;
       }
@@ -585,10 +589,11 @@
             ${bannerHtml}
           </div>
           ${isCancelled ? "" : `
-          <div class="steps">
-            <div class="step ${stepClass(0)}"><div class="step-dot">1</div>대기 중</div>
-            <div class="step ${stepClass(1)}"><div class="step-dot">2</div>매장 호출</div>
-            <div class="step ${stepClass(2)}"><div class="step-dot">3</div>수령 완료</div>
+          <div class="steps" style="padding:18px 14px 14px;">
+            <div class="step ${stepClass(0)}"><div class="step-dot">1</div>접수 대기</div>
+            <div class="step ${stepClass(1)}"><div class="step-dot">2</div>확보·확정</div>
+            <div class="step ${stepClass(2)}"><div class="step-dot">3</div>매장 호출</div>
+            <div class="step ${stepClass(3)}"><div class="step-dot">4</div>수령 완료</div>
           </div>`}
           <div class="ticket-divider"></div>
           <div class="ticket-body">${bodyHtml}</div>

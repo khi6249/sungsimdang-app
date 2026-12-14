@@ -2,295 +2,529 @@
 <html lang="ko">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>성심당 모바일 대기·픽업</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>성심당 스마트 대기·픽업</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css" />
   <style>
-    * { box-sizing: border-box; }
+    :root {
+      --brand: #4E2A14;
+      --brand-light: #7A4424;
+      --accent: #C8792A;
+      --bg: #F6F1EA;
+      --surface: #FFFFFF;
+      --border: #EAE0D5;
+      --text: #261C15;
+      --muted: #7C6E65;
+      --danger: #D93829;
+      --success: #1E7E45;
+      --radius: 16px;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      max-width: 480px; margin: 0 auto; padding: 0 0 40px 0;
-      background: #f8f4ee; color: #2c2420;
+      margin: 0; font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: #E8E0D5; color: var(--text); display: flex; justify-content: center; min-height: 100vh;
     }
+    .app-shell {
+      width: 100%; max-width: 460px; min-height: 100vh; background: var(--bg);
+      position: relative; padding-bottom: 110px; box-shadow: 0 0 40px rgba(38,28,21,0.12);
+    }
+
+    /* 헤더 */
     header {
-      background: #6b3a1e; color: #fff; padding: 18px 16px; text-align: center;
-      position: sticky; top: 0; z-index: 10; box-shadow: 0 2px 8px rgba(0,0,0,0.12);
+      background: linear-gradient(135deg, #3E200E 0%, #633418 100%);
+      color: #FFF; padding: 20px 20px 18px; position: sticky; top: 0; z-index: 30;
     }
-    header h1 { margin: 0; font-size: 20px; letter-spacing: -0.5px; }
-    header p { margin: 4px 0 0; font-size: 12px; opacity: 0.85; }
+    .header-top { display: flex; justify-content: space-between; align-items: center; }
+    .brand-title { font-size: 20px; font-weight: 800; letter-spacing: -0.5px; margin: 0; }
+    .live-pill {
+      display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 600;
+      background: rgba(255,255,255,0.16); padding: 4px 10px; border-radius: 99px;
+    }
+    .live-dot {
+      width: 7px; height: 7px; border-radius: 50%; background: #4ADE80;
+      box-shadow: 0 0 8px #4ADE80; animation: blink 1.6s infinite;
+    }
+    @keyframes blink { 0%,100% { opacity: 1; } 50% { opacity: 0.35; } }
+    .header-sub { margin: 6px 0 0; font-size: 12.5px; color: rgba(255,255,255,0.8); }
 
-    .tabs { display: flex; background: #fff; border-bottom: 1px solid #e5ddd3; }
+    /* 세그먼트 탭 */
+    .tab-wrap { padding: 12px 16px 4px; background: var(--bg); position: sticky; top: 82px; z-index: 25; }
+    .tabs {
+      display: flex; background: #E9DFD3; padding: 4px; border-radius: 12px;
+    }
     .tab-btn {
-      flex: 1; padding: 14px; border: none; background: none; font-size: 15px;
-      font-weight: 600; color: #8c7b70; cursor: pointer; border-bottom: 3px solid transparent;
+      flex: 1; border: none; background: transparent; padding: 10px 0; border-radius: 9px;
+      font-size: 14px; font-weight: 700; color: var(--muted); cursor: pointer; transition: all 0.2s;
     }
-    .tab-btn.active { color: #6b3a1e; border-bottom-color: #6b3a1e; }
+    .tab-btn.active {
+      background: var(--surface); color: var(--brand); box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+    }
 
-    .container { padding: 16px; }
-    .section { display: none; }
+    .container { padding: 12px 16px; }
+    .section { display: none; animation: fadeIn 0.22s ease; }
     .section.active { display: block; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
 
-    .card {
-      background: #fff; border-radius: 14px; padding: 16px; margin-bottom: 14px;
-      box-shadow: 0 2px 10px rgba(44, 36, 32, 0.06);
+    .section-head {
+      display: flex; justify-content: space-between; align-items: center; margin: 4px 2px 12px;
     }
-    .card-title { margin: 0 0 12px; font-size: 16px; font-weight: 700; color: #4a2815; }
+    .section-head h2 { margin: 0; font-size: 16px; font-weight: 800; color: var(--brand); }
+    .refresh-hint { font-size: 12px; color: var(--muted); }
 
-    .bread-item {
-      display: flex; align-items: center; gap: 12px; padding: 12px 0;
-      border-bottom: 1px solid #f0ebe4;
+    /* 빵 카드 */
+    .bread-card {
+      background: var(--surface); border-radius: var(--radius); padding: 14px;
+      margin-bottom: 12px; display: flex; align-items: center; gap: 14px;
+      border: 1px solid var(--border); box-shadow: 0 3px 10px rgba(78,42,20,0.04);
+      transition: transform 0.15s, border-color 0.15s;
     }
-    .bread-item:last-child { border-bottom: none; }
-    .bread-item.sold-out-item { opacity: 0.55; }
-    .bread-item img {
-      width: 68px; height: 68px; border-radius: 10px; object-fit: cover;
-      background: #eee; flex-shrink: 0;
+    .bread-card.selected { border-color: var(--accent); background: #FFFDF9; }
+    .bread-card.sold-out { opacity: 0.6; filter: grayscale(0.35); }
+    .thumb-wrap { position: relative; width: 78px; height: 78px; flex-shrink: 0; }
+    .thumb-wrap img {
+      width: 100%; height: 100%; border-radius: 12px; object-fit: cover; background: #EFE7DC;
     }
-    .bread-info { flex: 1; }
-    .bread-name { font-weight: 700; font-size: 15px; margin-bottom: 4px; }
-    .bread-price { font-size: 13px; color: #666; margin-bottom: 4px; }
-    .stock-badge {
-      display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 8px;
-      border-radius: 99px; background: #eef6ee; color: #1e7e34;
+    .sold-overlay {
+      position: absolute; inset: 0; background: rgba(0,0,0,0.58); color: #fff;
+      border-radius: 12px; display: flex; align-items: center; justify-content: center;
+      font-size: 13px; font-weight: 800; letter-spacing: 1px;
     }
-    .stock-badge.low { background: #fff4e5; color: #b76e00; }
-    .stock-badge.out { background: #fdecea; color: #c62828; }
+    .bread-info { flex: 1; min-width: 0; }
+    .bread-name { font-size: 16px; font-weight: 800; margin-bottom: 3px; }
+    .bread-price { font-size: 14px; font-weight: 600; color: var(--brand-light); margin-bottom: 7px; }
+    .stock-chip {
+      display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; font-weight: 700;
+      padding: 3px 9px; border-radius: 99px; background: #EAF7EF; color: var(--success);
+    }
+    .stock-chip.low { background: #FFF3E0; color: #C26A00; }
+    .stock-chip.out { background: #FDECEC; color: var(--danger); }
 
-    .stepper { display: flex; align-items: center; gap: 8px; }
+    /* 수량 조절기 */
+    .stepper {
+      display: flex; align-items: center; background: #F6F1EA; border-radius: 10px; padding: 3px;
+    }
     .stepper button {
-      width: 32px; height: 32px; border-radius: 8px; border: 1px solid #d9cfc4;
-      background: #fff; font-size: 18px; font-weight: bold; color: #4a2815; cursor: pointer;
+      width: 30px; height: 30px; border: none; border-radius: 8px; background: #FFF;
+      color: var(--brand); font-size: 17px; font-weight: 800; cursor: pointer;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.08);
     }
-    .stepper button:disabled { background: #f3f0ec; color: #bbb; cursor: not-allowed; }
-    .stepper span { min-width: 22px; text-align: center; font-weight: 700; font-size: 15px; }
+    .stepper button:disabled { background: transparent; color: #C5B9AD; box-shadow: none; cursor: not-allowed; }
+    .stepper span { min-width: 26px; text-align: center; font-weight: 800; font-size: 14px; }
 
+    /* 플로팅 하단 예약 바 */
+    .bottom-bar {
+      position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%) translateY(120px);
+      width: calc(100% - 32px); max-width: 428px; background: var(--brand); color: #FFF;
+      border-radius: 16px; padding: 14px 18px; display: flex; justify-content: space-between;
+      align-items: center; box-shadow: 0 10px 28px rgba(78,42,20,0.35);
+      transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1); z-index: 40; cursor: pointer;
+    }
+    .bottom-bar.visible { transform: translateX(-50%) translateY(0); }
+    .bar-left { display: flex; align-items: center; gap: 10px; }
+    .count-circle {
+      background: var(--accent); color: #fff; font-weight: 800; font-size: 13px;
+      width: 26px; height: 26px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+    }
+    .bar-price { font-size: 17px; font-weight: 800; }
+    .bar-cta { font-size: 14px; font-weight: 700; display: flex; align-items: center; gap: 4px; }
+
+    /* 바텀 시트 모달 */
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.52); z-index: 50;
+      display: none; align-items: flex-end; justify-content: center;
+    }
+    .modal-backdrop.open { display: flex; }
+    .sheet {
+      width: 100%; max-width: 460px; background: #FFF; border-radius: 22px 22px 0 0;
+      padding: 20px 20px 28px; animation: slideUp 0.25s ease; max-height: 88vh; overflow-y: auto;
+    }
+    @keyframes slideUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
+    .sheet-handle { width: 42px; height: 4px; background: #DDD3C8; border-radius: 99px; margin: 0 auto 16px; }
+    .sheet h3 { margin: 0 0 14px; font-size: 18px; font-weight: 800; color: var(--brand); }
+    .order-summary {
+      background: #FAF6F0; border-radius: 12px; padding: 12px 14px; margin-bottom: 14px; font-size: 13.5px;
+    }
+    .order-row { display: flex; justify-content: space-between; padding: 4px 0; }
+    .order-total {
+      display: flex; justify-content: space-between; border-top: 1px dashed #D8CBBF;
+      margin-top: 8px; padding-top: 10px; font-size: 16px; font-weight: 800; color: var(--brand);
+    }
+
+    /* 입력 & 버튼 */
+    .field-label { display: block; font-size: 12.5px; font-weight: 700; color: var(--muted); margin-bottom: 6px; }
     input[type="text"], input[type="number"] {
-      width: 100%; padding: 12px; border: 1px solid #d9cfc4; border-radius: 10px;
-      font-size: 15px; margin-bottom: 10px; outline: none;
+      width: 100%; padding: 13px 14px; border: 1.5px solid var(--border); border-radius: 12px;
+      font-size: 15px; font-family: inherit; outline: none; margin-bottom: 12px; background: #FFF;
     }
-    input:focus { border-color: #6b3a1e; }
-
-    .pay-box {
-      background: #fcf9f5; border: 1px solid #ebe2d7; border-radius: 10px;
-      padding: 12px; margin: 10px 0 14px; font-size: 13px; line-height: 1.5;
+    input:focus { border-color: var(--brand); }
+    .agree-box {
+      display: flex; align-items: flex-start; gap: 10px; background: #FFF9F0;
+      border: 1px solid #F0DFC8; border-radius: 12px; padding: 12px; margin-bottom: 16px;
+      font-size: 13px; line-height: 1.45; cursor: pointer;
     }
-    .pay-total {
-      display: flex; justify-content: space-between; font-size: 16px; font-weight: 700;
-      margin-bottom: 8px; color: #6b3a1e;
-    }
-
+    .agree-box input { margin-top: 2px; width: 17px; height: 17px; accent-color: var(--brand); }
     .btn-primary {
-      width: 100%; padding: 14px; border: none; border-radius: 10px;
-      background: #6b3a1e; color: #fff; font-size: 16px; font-weight: 700; cursor: pointer;
+      width: 100%; padding: 15px; border: none; border-radius: 12px; background: var(--brand);
+      color: #FFF; font-size: 16px; font-weight: 800; cursor: pointer;
     }
-    .btn-primary:hover { background: #562e17; }
-    .btn-sub {
-      width: 100%; padding: 12px; border: 1px solid #6b3a1e; border-radius: 10px;
-      background: #fff; color: #6b3a1e; font-size: 15px; font-weight: 700; cursor: pointer;
+    .btn-primary:active { transform: scale(0.99); }
+
+    /* 상태 조회 카드 & 티켓 */
+    .card {
+      background: var(--surface); border-radius: var(--radius); padding: 18px;
+      border: 1px solid var(--border); box-shadow: 0 3px 12px rgba(78,42,20,0.04); margin-bottom: 14px;
+    }
+    .recent-chip {
+      display: inline-flex; align-items: center; gap: 6px; background: #FFF4E5; color: #9A5510;
+      border: 1px solid #F2D4B3; padding: 7px 12px; border-radius: 99px; font-size: 12.5px;
+      font-weight: 700; cursor: pointer; margin-bottom: 12px;
     }
 
     .ticket {
-      border: 2px dashed #c9a882; background: #fffdf9; border-radius: 14px;
-      padding: 20px 16px; text-align: center; margin-top: 12px;
+      background: #FFF; border-radius: 18px; border: 1px solid var(--border);
+      box-shadow: 0 8px 24px rgba(78,42,20,0.08); overflow: hidden; margin-top: 14px;
     }
-    .ticket-num { font-size: 42px; font-weight: 800; color: #6b3a1e; margin: 6px 0; }
-    .status-pill {
-      display: inline-block; padding: 6px 14px; border-radius: 99px;
-      font-weight: 700; font-size: 14px; margin: 8px 0 14px;
+    .ticket-top {
+      background: linear-gradient(135deg, #4E2A14, #744020); color: #FFF;
+      padding: 22px 18px 20px; text-align: center;
     }
-    .pill-WAITING { background: #e8f0fe; color: #1967d2; }
-    .pill-CALLED { background: #fef7e0; color: #b06000; animation: pulse 1.2s infinite; }
-    .pill-COMPLETED { background: #e6f4ea; color: #137333; }
-    @keyframes pulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.04); } }
+    .ticket-label { font-size: 12px; opacity: 0.8; letter-spacing: 0.5px; }
+    .ticket-num { font-size: 46px; font-weight: 900; margin: 4px 0 8px; letter-spacing: -1px; }
+    .ahead-banner {
+      display: inline-block; background: rgba(255,255,255,0.18); padding: 6px 14px;
+      border-radius: 99px; font-size: 14px; font-weight: 700;
+    }
+    .called-banner {
+      display: inline-block; background: #F59E0B; color: #261C15; padding: 7px 16px;
+      border-radius: 99px; font-size: 14px; font-weight: 800; animation: pulse 1.2s infinite;
+    }
+    @keyframes pulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.05); } }
 
-    .ticket-detail {
-      text-align: left; border-top: 1px solid #eee4d8; padding-top: 12px;
-      font-size: 14px; line-height: 1.7;
+    /* 3단계 진행 바 */
+    .steps { display: flex; justify-content: space-between; padding: 18px 22px 14px; position: relative; }
+    .steps::before {
+      content: ""; position: absolute; top: 30px; left: 40px; right: 40px; height: 3px; background: #EAE0D5;
     }
+    .step { position: relative; z-index: 1; text-align: center; font-size: 12px; font-weight: 700; color: #B3A599; }
+    .step-dot {
+      width: 24px; height: 24px; border-radius: 50%; background: #EAE0D5; color: #FFF;
+      display: flex; align-items: center; justify-content: center; margin: 0 auto 6px; font-size: 12px;
+    }
+    .step.done .step-dot, .step.current .step-dot { background: var(--brand); }
+    .step.current .step-dot { background: var(--accent); box-shadow: 0 0 0 4px rgba(200,121,42,0.22); }
+    .step.done, .step.current { color: var(--brand); }
+
+    .ticket-divider {
+      border-top: 2px dashed #E5D9CC; margin: 4px 16px; position: relative;
+    }
+    .ticket-body { padding: 16px 20px 20px; font-size: 14px; line-height: 1.7; }
+    .info-row { display: flex; justify-content: space-between; padding: 4px 0; }
+    .privacy-box {
+      background: #F8F4EE; border-radius: 10px; padding: 12px; text-align: center;
+      font-size: 13px; color: var(--muted); line-height: 1.5;
+    }
+
+    /* 토스트 */
+    .toast {
+      position: fixed; top: 20px; left: 50%; transform: translateX(-50%) translateY(-80px);
+      background: #261C15; color: #FFF; padding: 12px 18px; border-radius: 12px;
+      font-size: 13.5px; font-weight: 600; z-index: 100; transition: transform 0.25s ease;
+      box-shadow: 0 8px 20px rgba(0,0,0,0.25); max-width: 90%; text-align: center;
+    }
+    .toast.show { transform: translateX(-50%) translateY(0); }
   </style>
 </head>
 <body>
-  <header>
-    <h1>🥖 성심당 대기·픽업</h1>
-    <p>원하는 빵을 미리 예약하고 차례에 맞춰 픽업하세요</p>
-  </header>
+  <div class="app-shell">
+    <header>
+      <div class="header-top">
+        <h1 class="brand-title">🥖 성심당 스마트 픽업</h1>
+        <span class="live-pill"><span class="live-dot"></span>실시간 영업 중</span>
+      </div>
+      <p class="header-sub">대전 본점 시범 운영 · 줄 서지 않고 빵을 미리 예약하세요</p>
+    </header>
 
-  <div class="tabs">
-    <button class="tab-btn active" id="tab-btn-reserve" onclick="switchTab('reserve')">빵 예약하기</button>
-    <button class="tab-btn" id="tab-btn-status" onclick="switchTab('status')">내 대기 조회</button>
-  </div>
+    <div class="tab-wrap">
+      <div class="tabs">
+        <button class="tab-btn active" id="tab-btn-reserve" onclick="switchTab('reserve')">빵 예약하기</button>
+        <button class="tab-btn" id="tab-btn-status" onclick="switchTab('status')">내 대기 조회</button>
+      </div>
+    </div>
 
-  <div class="container">
-    <!-- 탭 1: 빵 예약 -->
-    <div class="section active" id="sec-reserve">
-      <div class="card">
-        <div class="card-title">이번 회차 남은 빵</div>
+    <div class="container">
+      <!-- 탭 1: 빵 선택 -->
+      <div class="section active" id="sec-reserve">
+        <div class="section-head">
+          <h2>이번 회차 구워 나온 빵</h2>
+          <span class="refresh-hint">5초마다 자동 갱신</span>
+        </div>
         <div id="bread-list">불러오는 중...</div>
       </div>
 
-      <div class="card">
-        <div class="card-title">예약자 정보 및 현장 결제 안내</div>
-        <input type="text" id="customer-name" placeholder="손님 이름 또는 닉네임을 입력하세요" />
-        <div class="pay-box">
-          <div class="pay-total">
-            <span>현장 결제 예정 금액</span>
-            <span><span id="total-price">0</span>원</span>
+      <!-- 탭 2: 대기 상태 조회 -->
+      <div class="section" id="sec-status">
+        <div class="card">
+          <div class="section-head" style="margin-top:0;">
+            <h2>실시간 내 차례 확인</h2>
           </div>
-          <label style="display:flex; align-items:center; gap:8px; cursor:pointer;">
-            <input type="checkbox" id="pay-agree" />
-            <span>매장 수령 시 현장 결제 진행에 동의합니다.</span>
-          </label>
+          <div id="recent-area"></div>
+          <label class="field-label">대기 번호 (필수)</label>
+          <input type="number" id="search-num" placeholder="예: 1" />
+          <label class="field-label">예약자 이름 (선택 · 본인 상세 내역 확인 시 입력)</label>
+          <input type="text" id="search-name" placeholder="이름을 입력하면 예약 빵과 금액이 표시됩니다" />
+          <button class="btn-primary" onclick="checkStatus()">대기 상태 조회하기</button>
         </div>
-        <button class="btn-primary" onclick="submitReservation()">대기 번호 발급 및 예약</button>
-      </div>
-    </div>
-
-    <!-- 탭 2: 내 대기 조회 -->
-    <div class="section" id="sec-status">
-      <div class="card">
-        <div class="card-title">대기 번호로 실시간 상태 확인</div>
-        <input type="number" id="search-num" placeholder="발급받은 대기 번호를 입력하세요 (필수)" />
-        <input type="text" id="search-name" placeholder="예약자 이름 입력 (선택 - 본인 상세 내역 확인용)" />
-        <button class="btn-primary" onclick="checkStatus()">실시간 상태 조회</button>
         <div id="status-result"></div>
       </div>
     </div>
+
+    <!-- 플로팅 예약 바 -->
+    <div class="bottom-bar" id="bottom-bar" onclick="openModal()">
+      <div class="bar-left">
+        <span class="count-circle" id="bar-count">0</span>
+        <span class="bar-price"><span id="bar-price">0</span>원</span>
+      </div>
+      <div class="bar-cta">예약 진행하기 ➔</div>
+    </div>
   </div>
+
+  <!-- 예약 확인 바텀 시트 모달 -->
+  <div class="modal-backdrop" id="checkout-modal" onclick="if(event.target===this) closeModal()">
+    <div class="sheet">
+      <div class="sheet-handle"></div>
+      <h3>예약 내역 및 현장 결제 안내</h3>
+      <div class="order-summary" id="modal-summary"></div>
+      <label class="field-label">예약자 이름 (닉네임)</label>
+      <input type="text" id="customer-name" placeholder="호출 시 확인할 이름을 입력하세요" />
+      <label class="agree-box">
+        <input type="checkbox" id="pay-agree" />
+        <span><strong>[현장 결제 안내]</strong> 본 서비스는 선결제 없이 대기 예약만 진행되며, 호출 후 매장에서 빵 수령 시 현장 결제를 진행합니다.</span>
+      </label>
+      <button class="btn-primary" onclick="submitReservation()">대기 번호 발급 및 예약 완료</button>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
 
   <script>
     let breads = [];
     let cart = {};
-    const STATUS_TEXT = {
-      WAITING: "대기 중",
-      CALLED: "호출됨! 매장으로 와주세요",
-      COMPLETED: "수령 완료"
-    };
-    const PAY_TEXT = {
-      UNPAID_RESERVED: "현장 결제 예정",
-      PAID_ONSITE: "현장 결제 완료"
-    };
+
+    const PAY_TEXT = { UNPAID_RESERVED: "현장 결제 예정", PAID_ONSITE: "현장 결제 완료" };
+
+    function esc(str) {
+      return String(str ?? "").replace(/[&<>"']/g, m => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[m]));
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      clearTimeout(el._t);
+      el._t = setTimeout(() => el.classList.remove("show"), 2600);
+    }
 
     function switchTab(tab) {
       document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
       document.querySelectorAll(".section").forEach(s => s.classList.remove("active"));
       document.getElementById(`tab-btn-${tab}`).classList.add("active");
       document.getElementById(`sec-${tab}`).classList.add("active");
+      updateBottomBar();
+      if (tab === "status") renderRecentChip();
     }
 
     async function loadBreads() {
-      const res = await fetch("/api/breads");
-      breads = await res.json();
-      const list = document.getElementById("bread-list");
-      list.innerHTML = breads.map(b => {
-        const currentQty = Math.min(cart[b.id] || 0, b.remaining_qty);
-        cart[b.id] = currentQty;
-        const badgeClass = b.is_sold_out ? "out" : (b.remaining_qty <= 5 ? "low" : "");
-        const badgeText = b.is_sold_out ? "품절" : `남은 수량 ${b.remaining_qty}개`;
-        return `
-          <div class="bread-item ${b.is_sold_out ? "sold-out-item" : ""}">
-            <img src="${b.image_url}" alt="${b.name}" />
-            <div class="bread-info">
-              <div class="bread-name">${b.name}</div>
-              <div class="bread-price">${b.price.toLocaleString()}원</div>
-              <span class="stock-badge ${badgeClass}">${badgeText}</span>
-            </div>
-            <div class="stepper">
-              <button onclick="changeQty(${b.id}, -1)" ${b.is_sold_out || currentQty <= 0 ? "disabled" : ""}>-</button>
-              <span id="qty-${b.id}">${currentQty}</span>
-              <button onclick="changeQty(${b.id}, 1)" ${b.is_sold_out || currentQty >= b.remaining_qty ? "disabled" : ""}>+</button>
-            </div>
-          </div>`;
-      }).join("");
-      calcTotal();
+      try {
+        const res = await fetch("/api/breads");
+        breads = await res.json();
+        const list = document.getElementById("bread-list");
+        list.innerHTML = breads.map(b => {
+          const q = Math.min(cart[b.id] || 0, b.remaining_qty);
+          cart[b.id] = q;
+          const chipClass = b.is_sold_out ? "out" : (b.remaining_qty <= 5 ? "low" : "");
+          const chipText = b.is_sold_out ? "품절" : (b.remaining_qty <= 5 ? `품절 임박 · ${b.remaining_qty}개 남음` : `${b.remaining_qty}개 남음`);
+          return `
+            <div class="bread-card ${b.is_sold_out ? "sold-out" : ""} ${q > 0 ? "selected" : ""}">
+              <div class="thumb-wrap">
+                <img src="${esc(b.image_url)}" alt="${esc(b.name)}" />
+                ${b.is_sold_out ? '<div class="sold-overlay">품절</div>' : ""}
+              </div>
+              <div class="bread-info">
+                <div class="bread-name">${esc(b.name)}</div>
+                <div class="bread-price">${b.price.toLocaleString()}원</div>
+                <span class="stock-chip ${chipClass}">${chipText}</span>
+              </div>
+              <div class="stepper">
+                <button onclick="changeQty(${b.id}, -1)" ${b.is_sold_out || q <= 0 ? "disabled" : ""}>−</button>
+                <span>${q}</span>
+                <button onclick="changeQty(${b.id}, 1)" ${b.is_sold_out || q >= b.remaining_qty ? "disabled" : ""}>+</button>
+              </div>
+            </div>`;
+        }).join("");
+        updateBottomBar();
+      } catch (e) {
+        console.error(e);
+      }
     }
 
     function changeQty(id, delta) {
-      const bread = breads.find(b => b.id === id);
-      if (!bread) return;
+      const b = breads.find(x => x.id === id);
+      if (!b) return;
       const next = (cart[id] || 0) + delta;
-      if (next < 0 || next > bread.remaining_qty) return;
+      if (next < 0 || next > b.remaining_qty) return;
       cart[id] = next;
       loadBreads();
     }
 
-    function calcTotal() {
-      let total = 0;
-      breads.forEach(b => { total += (cart[b.id] || 0) * b.price; });
-      document.getElementById("total-price").innerText = total.toLocaleString();
+    function getCartSummary() {
+      let totalQty = 0, totalPrice = 0, items = [];
+      breads.forEach(b => {
+        const q = cart[b.id] || 0;
+        if (q > 0) {
+          totalQty += q;
+          totalPrice += q * b.price;
+          items.push({ bread_id: b.id, name: b.name, price: b.price, quantity: q });
+        }
+      });
+      return { totalQty, totalPrice, items };
+    }
+
+    function updateBottomBar() {
+      const { totalQty, totalPrice } = getCartSummary();
+      const isReserveTab = document.getElementById("sec-reserve").classList.contains("active");
+      document.getElementById("bar-count").textContent = totalQty;
+      document.getElementById("bar-price").textContent = totalPrice.toLocaleString();
+      document.getElementById("bottom-bar").classList.toggle("visible", totalQty > 0 && isReserveTab);
+    }
+
+    function openModal() {
+      const { items, totalPrice } = getCartSummary();
+      if (items.length === 0) return;
+      document.getElementById("modal-summary").innerHTML =
+        items.map(i => `<div class="order-row"><span>${esc(i.name)} × ${i.quantity}</span><span>${(i.price * i.quantity).toLocaleString()}원</span></div>`).join("") +
+        `<div class="order-total"><span>현장 결제 예정 금액</span><span>${totalPrice.toLocaleString()}원</span></div>`;
+      document.getElementById("checkout-modal").classList.add("open");
+    }
+
+    function closeModal() {
+      document.getElementById("checkout-modal").classList.remove("open");
     }
 
     async function submitReservation() {
       const name = document.getElementById("customer-name").value.trim();
       const agree = document.getElementById("pay-agree").checked;
-      if (!name) return alert("손님 이름을 입력해 주세요.");
-      if (!agree) return alert("현장 결제 안내에 동의해 주세요.");
+      const { items } = getCartSummary();
 
-      const items = Object.entries(cart)
-        .filter(([_, q]) => q > 0)
-        .map(([id, q]) => ({ bread_id: parseInt(id), quantity: q }));
-      if (items.length === 0) return alert("최소 1개 이상의 빵을 선택해 주세요.");
+      if (!name) return showToast("예약자 이름을 입력해 주세요.");
+      if (!agree) return showToast("현장 결제 안내에 동의해 주세요.");
+      if (items.length === 0) return showToast("빵을 1개 이상 선택해 주세요.");
 
       const res = await fetch("/api/waitings", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ channel: "MOBILE", customer_name: name, items })
+        body: JSON.stringify({
+          channel: "MOBILE",
+          customer_name: name,
+          items: items.map(i => ({ bread_id: i.bread_id, quantity: i.quantity }))
+        })
       });
       const data = await res.json();
-      if (!res.ok) return alert(data.error || "예약에 실패했습니다.");
+      if (!res.ok) return showToast(data.error || "예약에 실패했습니다.");
 
+      localStorage.setItem("ssd_recent_ticket", JSON.stringify({ num: data.waiting_number, name }));
       cart = {};
       document.getElementById("customer-name").value = "";
       document.getElementById("pay-agree").checked = false;
+      closeModal();
+
       document.getElementById("search-num").value = data.waiting_number;
       document.getElementById("search-name").value = name;
       await loadBreads();
       switchTab("status");
+      checkStatus();
+      showToast(`대기 번호 ${data.waiting_number}번이 발급되었습니다!`);
+    }
+
+    function renderRecentChip() {
+      const raw = localStorage.getItem("ssd_recent_ticket");
+      const area = document.getElementById("recent-area");
+      if (!raw) { area.innerHTML = ""; return; }
+      try {
+        const t = JSON.parse(raw);
+        area.innerHTML = `<button class="recent-chip" onclick="loadRecentTicket()">🎫 최근 발급 티켓 불러오기 (${esc(t.num)}번 · ${esc(t.name)})</button>`;
+      } catch { area.innerHTML = ""; }
+    }
+
+    function loadRecentTicket() {
+      const t = JSON.parse(localStorage.getItem("ssd_recent_ticket") || "{}");
+      if (!t.num) return;
+      document.getElementById("search-num").value = t.num;
+      document.getElementById("search-name").value = t.name || "";
       checkStatus();
     }
 
     async function checkStatus() {
       const num = document.getElementById("search-num").value;
       const name = document.getElementById("search-name").value.trim();
-      if (!num) return;
+      if (!num) return showToast("대기 번호를 입력해 주세요.");
 
       const query = name ? `?name=${encodeURIComponent(name)}` : "";
       const res = await fetch(`/api/waitings/${num}${query}`);
       const data = await res.json();
+      const area = document.getElementById("status-result");
+
       if (!res.ok) {
-        document.getElementById("status-result").innerHTML =
-          `<p style="color:#c62828; text-align:center; margin-top:14px;">${data.error}</p>`;
+        area.innerHTML = `<div class="card" style="text-align:center; color:var(--danger); font-weight:700;">${esc(data.error)}</div>`;
         return;
       }
 
-      let detailHtml = "";
-      if (data.is_verified) {
-        const itemStr = data.items.map(i => `${i.name} × ${i.quantity}`).join("<br/>");
-        detailHtml = `
-          <div class="ticket-detail">
-            <div><strong>예약자:</strong> ${data.customer_name}</div>
-            <div><strong>결제 상태:</strong> ${PAY_TEXT[data.payment_status] || data.payment_status} (${data.total_price.toLocaleString()}원)</div>
-            <div style="margin-top:6px;"><strong>예약 빵 목록:</strong><br/>${itemStr}</div>
-          </div>`;
+      const stepIdx = { WAITING: 0, CALLED: 1, COMPLETED: 2 }[data.status] ?? 0;
+      const stepClass = i => i < stepIdx ? "done" : (i === stepIdx ? "current" : "");
+
+      let bannerHtml = "";
+      if (data.status === "WAITING") {
+        bannerHtml = `<div class="ahead-banner">내 앞 대기 인원 <strong>${data.ahead_count}명</strong></div>`;
+      } else if (data.status === "CALLED") {
+        bannerHtml = `<div class="called-banner">🔔 호출되었습니다! 매장으로 와주세요</div>`;
       } else {
-        const noticeMsg = data.name_mismatch
-          ? "입력하신 이름이 예약자 정보와 일치하지 않아 상세 내역이 숨겨졌습니다."
-          : "개인정보 보호를 위해 예약자 이름을 함께 입력하면 예약 빵과 금액을 확인할 수 있습니다.";
-        detailHtml = `
-          <div class="ticket-detail" style="color:#666; font-size:13px; text-align:center;">
-            🔒 ${noticeMsg}
-          </div>`;
+        bannerHtml = `<div class="ahead-banner">✅ 픽업 및 수령이 완료되었습니다</div>`;
       }
 
-      document.getElementById("status-result").innerHTML = `
+      let bodyHtml = "";
+      if (data.is_verified) {
+        const itemRows = data.items.map(i => `<div class="info-row"><span>${esc(i.name)} × ${i.quantity}</span><span>${(i.price * i.quantity).toLocaleString()}원</span></div>`).join("");
+        bodyHtml = `
+          <div class="info-row"><span style="color:var(--muted);">예약자</span><strong>${esc(data.customer_name)}</strong></div>
+          <div class="info-row"><span style="color:var(--muted);">결제 상태</span><strong>${PAY_TEXT[data.payment_status] || esc(data.payment_status)}</strong></div>
+          <div style="margin:10px 0 6px; font-weight:700; color:var(--brand);">예약 빵 목록</div>
+          ${itemRows}
+          <div class="order-total"><span>총 결제 금액</span><span>${data.total_price.toLocaleString()}원</span></div>`;
+      } else {
+        const msg = data.name_mismatch
+          ? "입력하신 이름이 예약자 정보와 일치하지 않아 상세 내역을 숨겼습니다."
+          : "개인정보 보호를 위해 예약자 이름을 함께 입력하면 예약 빵과 금액을 확인할 수 있습니다.";
+        bodyHtml = `<div class="privacy-box">🔒 ${msg}</div>`;
+      }
+
+      area.innerHTML = `
         <div class="ticket">
-          <div style="font-size:13px; color:#888;">나의 대기 번호</div>
-          <div class="ticket-num">${data.waiting_number}번</div>
-          <div class="status-pill pill-${data.status}">${STATUS_TEXT[data.status]}</div>
-          ${data.status === "WAITING" ? `<div style="font-size:16px; margin-bottom:12px;">내 앞 대기 인원: <strong>${data.ahead_count}명</strong></div>` : ""}
-          ${detailHtml}
+          <div class="ticket-top">
+            <div class="ticket-label">SUNGSIMDANG PICKUP TICKET</div>
+            <div class="ticket-num">${data.waiting_number}번</div>
+            ${bannerHtml}
+          </div>
+          <div class="steps">
+            <div class="step ${stepClass(0)}"><div class="step-dot">1</div>대기 중</div>
+            <div class="step ${stepClass(1)}"><div class="step-dot">2</div>매장 호출</div>
+            <div class="step ${stepClass(2)}"><div class="step-dot">3</div>수령 완료</div>
+          </div>
+          <div class="ticket-divider"></div>
+          <div class="ticket-body">${bodyHtml}</div>
         </div>`;
     }
 
     loadBreads();
+    renderRecentChip();
     setInterval(() => {
       loadBreads();
       if (document.getElementById("sec-status").classList.contains("active") && document.getElementById("search-num").value) {

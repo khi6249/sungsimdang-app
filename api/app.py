@@ -11,7 +11,7 @@ app = Flask(__name__)
 ADMIN_PIN = os.environ.get("ADMIN_PIN", "1234")
 MAX_QTY_PER_BREAD = 5  # 메뉴당 1인 최대 예약 가능 수량
 MAX_CALLED_CAPACITY = 5  # 길가 혼잡 방지를 위한 매장 앞 최대 동시 호출 정원
-MAX_CONCURRENT_RESERVATIONS = 20  # 폭주 시 DB 과부하·OOM 방지를 위한 동시 예약 트랜잭션 상한
+MAX_CONCURRENT_RESERVATIONS = 10  # Gunicorn 워커당 동시 예약 트랜잭션 상한 (2워커 기준 전체 최대 20개)
 RESERVE_SEMAPHORE = threading.BoundedSemaphore(MAX_CONCURRENT_RESERVATIONS)
 
 def get_db():
@@ -139,7 +139,7 @@ def create_waiting():
     # 데드락(교착 상태) 방지를 위해 항상 bread_id 오름차순으로 잠금 획득
     sorted_items = sorted(merged.items(), key=lambda x: x[0])
 
-    # 폭주 시 DB 커넥션 고갈·서버 다운 방지 (최대 20개 동시 예약 트랜잭션 허용, 3초 대기)
+    # 폭주 시 DB 커넥션 고갈·서버 다운 방지 (워커당 최대 10개 동시 예약 트랜잭션 허용, 3초 대기)
     if not RESERVE_SEMAPHORE.acquire(timeout=3.0):
         return jsonify({"error": "현재 예약 요청이 매우 많습니다. 2~3초 후 다시 시도해 주세요."}), 503
 
@@ -521,6 +521,8 @@ def admin_summary():
     finally:
         conn.close()
 
+# Gunicorn(--preload) 및 직접 실행 모두에서 시작 시 누락된 복합 인덱스를 1회 안전하게 생성
+ensure_indexes()
+
 if __name__ == "__main__":
-    ensure_indexes()
     app.run(host="0.0.0.0", port=5000, threaded=True)

@@ -321,7 +321,12 @@
     let mobileReservationEnabled = true;
 
     const STATUS_MAP = { WAITING: "대기", CALLED: "호출", COMPLETED: "수령 완료", CANCELLED: "취소/노쇼" };
-    const PAY_MAP = { UNPAID_RESERVED: "현장결제 예정", PAID_ONSITE: "현장결제 완료" };
+    const PAY_MAP = {
+      PAID_MOBILE: "모바일 결제 완료",
+      UNPAID_RESERVED: "현장결제 예정",
+      PAID_ONSITE: "현장결제 완료",
+      REFUNDED: "결제 취소(환불)"
+    };
 
     function esc(str) {
       return String(str ?? "").replace(/[&<>"']/g, m => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[m]));
@@ -565,14 +570,14 @@
             <td><span class="badge b-${w.channel}">${w.channel === "MOBILE" ? "모바일" : "현장"}</span></td>
             <td style="font-weight:700;">${esc(w.customer_name)} <span style="color:var(--muted); font-weight:500;">(${esc(w.phone_last4)})</span></td>
             <td style="text-align:left;">${w.items.map(i => `${esc(i.name)} × ${i.quantity}`).join("<br/>")}</td>
-            <td><strong>${w.total_price.toLocaleString()}원</strong><br/><span style="font-size:11.5px; color:var(--muted);">${w.status === "CANCELLED" ? "취소됨" : (PAY_MAP[w.payment_status] || "")}</span></td>
+            <td><strong>${w.total_price.toLocaleString()}원</strong><br/><span style="font-size:11.5px; font-weight:${w.payment_status === "PAID_MOBILE" ? "700" : "500"}; color:${w.payment_status === "PAID_MOBILE" ? "var(--green)" : "var(--muted)"};">${w.status === "CANCELLED" ? (w.payment_status === "REFUNDED" ? PAY_MAP.REFUNDED : "취소됨") : (PAY_MAP[w.payment_status] || "")}</span></td>
             <td style="color:var(--muted); font-size:12.5px;">${esc(w.created_at)}</td>
             <td><span class="badge s-${w.status}">${STATUS_MAP[w.status]}</span></td>
             <td>
               ${w.status === "WAITING" ? `<button class="btn btn-blue" onclick="changeStatus(${w.id},'CALLED')">호출</button>` : ""}
               ${(w.status === "WAITING" || w.status === "CALLED") ? `
-                <button class="btn btn-green" style="margin-left:3px;" onclick="changeStatus(${w.id},'COMPLETED')">결제·완료</button>
-                <button class="btn btn-red" style="margin-left:3px;" onclick="cancelWaiting(${w.id}, ${w.waiting_number})">취소·복구</button>
+                <button class="btn btn-green" style="margin-left:3px;" onclick="changeStatus(${w.id},'COMPLETED','${w.payment_status}')">${w.payment_status === "PAID_MOBILE" ? "픽업 완료" : "결제·완료"}</button>
+                <button class="btn btn-red" style="margin-left:3px;" onclick="cancelWaiting(${w.id}, ${w.waiting_number}, '${w.payment_status}')">취소·복구</button>
               ` : `<span style="color:var(--muted); font-size:12.5px;">처리됨</span>`}
             </td>
           </tr>`).join("");
@@ -612,7 +617,7 @@
       }
     }
 
-    async function changeStatus(id, status) {
+    async function changeStatus(id, status, paymentStatus) {
       const res = await fetch(`/api/admin/waitings/${id}/status`, {
         method: "PATCH",
         headers: getHeaders(),
@@ -620,14 +625,19 @@
       });
       const data = await res.json();
       if (!res.ok) return showToast(data.error || "상태 변경 실패");
-      let msg = status === "CALLED" ? "손님을 호출했습니다." : "현장 결제 확인 및 수령 완료 처리되었습니다.";
+      let msg = status === "CALLED"
+        ? "손님을 호출했습니다."
+        : (paymentStatus === "PAID_MOBILE" ? "모바일 선결제 건 픽업 완료 처리되었습니다." : "현장 결제 확인 및 수령 완료 처리되었습니다.");
       if (data.auto_called_number) msg += ` · 다음 ${data.auto_called_number}번 자동 호출!`;
       showToast(msg);
       refreshAll();
     }
 
-    async function cancelWaiting(id, num) {
-      if (!confirm(`${num}번 예약을 노쇼/취소 처리하고 빵 재고를 자동 복구하시겠습니까?`)) return;
+    async function cancelWaiting(id, num, paymentStatus) {
+      const confirmMsg = paymentStatus === "PAID_MOBILE"
+        ? `${num}번 모바일 선결제 예약을 노쇼/취소(환불) 처리하고 빵 재고를 자동 복구하시겠습니까?`
+        : `${num}번 예약을 노쇼/취소 처리하고 빵 재고를 자동 복구하시겠습니까?`;
+      if (!confirm(confirmMsg)) return;
       const res = await fetch(`/api/admin/waitings/${id}/status`, {
         method: "PATCH",
         headers: getHeaders(),
@@ -635,7 +645,9 @@
       });
       const data = await res.json();
       if (!res.ok) return showToast(data.error || "취소 처리 실패");
-      let msg = `${num}번 취소 완료 · 예약 빵 재고가 자동 복구되었습니다.`;
+      let msg = paymentStatus === "PAID_MOBILE"
+        ? `${num}번 취소·환불 완료 · 예약 빵 재고가 자동 복구되었습니다.`
+        : `${num}번 취소 완료 · 예약 빵 재고가 자동 복구되었습니다.`;
       if (data.auto_called_number) msg += ` · 다음 ${data.auto_called_number}번 자동 호출!`;
       showToast(msg);
       refreshAll();
@@ -666,7 +678,7 @@
           <td><strong>${w.waiting_number}번</strong></td>
           <td><span class="badge b-${w.channel}">${w.channel === "MOBILE" ? "모바일" : "현장"}</span></td>
           <td>${esc(w.customer_name)} (${esc(w.phone_last4)})</td>
-          <td>${w.total_price.toLocaleString()}원 (${w.status === "CANCELLED" ? "취소됨" : (PAY_MAP[w.payment_status] || "")})</td>
+          <td>${w.total_price.toLocaleString()}원 (${w.status === "CANCELLED" ? (w.payment_status === "REFUNDED" ? PAY_MAP.REFUNDED : "취소됨") : (PAY_MAP[w.payment_status] || "")})</td>
           <td><span class="badge s-${w.status}">${STATUS_MAP[w.status]}</span></td>
         </tr>`).join("");
 

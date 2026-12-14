@@ -43,6 +43,15 @@ def ensure_schema():
                 cur.execute(
                     "INSERT IGNORE INTO store_settings (setting_key, setting_value) VALUES ('mobile_reservation_enabled', '1')"
                 )
+                cur.execute("SHOW COLUMNS FROM waitings LIKE 'payment_status'")
+                col = cur.fetchone()
+                if col and "PAID_MOBILE" not in col.get("Type", ""):
+                    cur.execute(
+                        """ALTER TABLE waitings
+                           MODIFY COLUMN payment_status
+                           ENUM('UNPAID_RESERVED', 'PAID_MOBILE', 'PAID_ONSITE', 'REFUNDED')
+                           NOT NULL DEFAULT 'UNPAID_RESERVED'"""
+                    )
                 cur.execute("SHOW INDEX FROM waitings")
                 existing = {row["Key_name"] for row in cur.fetchall()}
                 if "idx_waitings_active_lookup" not in existing:
@@ -260,11 +269,12 @@ def create_waiting():
                     next_num = cur.fetchone()["last_number"] + 1
                     cur.execute("UPDATE daily_counters SET last_number = %s WHERE service_date = CURDATE()", (next_num,))
 
-                    # 4) 대기열 및 예약 상세 저장
+                    # 4) 대기열 및 예약 상세 저장 (모바일은 모의 선결제 완료, 현장은 수령 시 현장결제 예정)
+                    initial_payment_status = "PAID_MOBILE" if channel == "MOBILE" else "UNPAID_RESERVED"
                     cur.execute(
                         """INSERT INTO waitings (service_date, waiting_number, channel, customer_name, phone_last4, total_price, payment_status, status)
-                           VALUES (CURDATE(), %s, %s, %s, %s, %s, 'UNPAID_RESERVED', 'WAITING')""",
-                        (next_num, channel, customer_name, phone_last4, total_price)
+                           VALUES (CURDATE(), %s, %s, %s, %s, %s, %s, 'WAITING')""",
+                        (next_num, channel, customer_name, phone_last4, total_price, initial_payment_status)
                     )
                     waiting_id = cur.lastrowid
 
@@ -279,7 +289,8 @@ def create_waiting():
                     "waiting_id": waiting_id,
                     "waiting_number": next_num,
                     "total_price": total_price,
-                    "message": "대기 등록 및 빵 예약이 완료되었습니다."
+                    "payment_status": initial_payment_status,
+                    "message": "모바일 결제 및 대기 예약이 완료되었습니다." if channel == "MOBILE" else "현장 대기 등록 및 빵 예약이 완료되었습니다."
                 }), 201
             except pymysql.err.OperationalError as e:
                 conn.rollback()
@@ -404,7 +415,7 @@ def update_waiting_status(waiting_id):
     try:
         auto_called_number = None
         with conn.cursor() as cur:
-            cur.execute("SELECT status FROM waitings WHERE id = %s FOR UPDATE", (waiting_id,))
+            cur.execute("SELECT status, payment_status FROM waitings WHERE id = %s FOR UPDATE", (waiting_id,))
             w = cur.fetchone()
             if not w:
                 conn.rollback()
@@ -416,15 +427,23 @@ def update_waiting_status(waiting_id):
                 return jsonify({"error": "이미 수령 완료 또는 취소 처리된 내역입니다."}), 409
 
             prev_status = w["status"]
+            prev_payment = w["payment_status"]
 
             # 1) 상태 업데이트 (데드락 방지를 위해 waitings 잠금·갱신을 breads보다 먼저 처리)
             if new_status == "COMPLETED":
+                # 모바일 선결제 완료 건은 PAID_MOBILE 유지, 현장 미결제 건만 PAID_ONSITE 전환
+                next_payment = prev_payment if prev_payment == "PAID_MOBILE" else "PAID_ONSITE"
                 cur.execute(
-                    "UPDATE waitings SET status = 'COMPLETED', payment_status = 'PAID_ONSITE' WHERE id = %s",
-                    (waiting_id,)
+                    "UPDATE waitings SET status = 'COMPLETED', payment_status = %s WHERE id = %s",
+                    (next_payment, waiting_id)
                 )
             elif new_status == "CANCELLED":
-                cur.execute("UPDATE waitings SET status = 'CANCELLED' WHERE id = %s", (waiting_id,))
+                # 모바일 선결제 완료 건 취소 시 환불 상태(REFUNDED)로 전환
+                next_payment = "REFUNDED" if prev_payment == "PAID_MOBILE" else prev_payment
+                cur.execute(
+                    "UPDATE waitings SET status = 'CANCELLED', payment_status = %s WHERE id = %s",
+                    (next_payment, waiting_id)
+                )
             else:
                 cur.execute("UPDATE waitings SET status = %s WHERE id = %s", (new_status, waiting_id))
 

@@ -273,7 +273,7 @@
         <span class="count-circle" id="bar-count">0</span>
         <span class="bar-price"><span id="bar-price">0</span>원</span>
       </div>
-      <div class="bar-cta">예약 진행하기 ➔</div>
+      <div class="bar-cta">결제·예약 진행 ➔</div>
     </div>
   </div>
 
@@ -281,7 +281,7 @@
   <div class="modal-backdrop" id="checkout-modal" onclick="if(event.target===this) closeModal()">
     <div class="sheet">
       <div class="sheet-handle"></div>
-      <h3>예약 내역 및 현장 결제 안내</h3>
+      <h3>예약 내역 및 모바일 결제 확인</h3>
       <div class="order-summary" id="modal-summary"></div>
       <div class="field-row">
         <div>
@@ -295,9 +295,9 @@
       </div>
       <label class="agree-box">
         <input type="checkbox" id="pay-agree" />
-        <span><strong>[현장 결제 안내]</strong> 선결제 없이 대기 예약만 진행되며, 호출 후 매장에서 수령 시 현장 결제를 진행합니다.</span>
+        <span><strong>[모바일 결제 안내]</strong> 예약과 동시에 모바일 결제가 완료 처리되며(시연용 모의 결제), 호출 시 매장에서 별도 결제 없이 바로 픽업할 수 있습니다.</span>
       </label>
-      <button class="btn-primary" id="btn-submit-reserve" onclick="submitReservation()">대기 번호 발급 및 예약 완료</button>
+      <button class="btn-primary" id="btn-submit-reserve" onclick="submitReservation()">결제 완료 및 대기 번호 발급</button>
     </div>
   </div>
 
@@ -309,7 +309,12 @@
     let isSubmitting = false;
     let mobileEnabled = true;
 
-    const PAY_TEXT = { UNPAID_RESERVED: "현장 결제 예정", PAID_ONSITE: "현장 결제 완료" };
+    const PAY_TEXT = {
+      PAID_MOBILE: "모바일 결제 완료",
+      UNPAID_RESERVED: "현장 결제 예정",
+      PAID_ONSITE: "현장 결제 완료",
+      REFUNDED: "결제 취소 (환불 완료)"
+    };
 
     function esc(str) {
       return String(str ?? "").replace(/[&<>"']/g, m => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[m]));
@@ -446,7 +451,7 @@
       if (items.length === 0) return;
       document.getElementById("modal-summary").innerHTML =
         items.map(i => `<div class="order-row"><span>${esc(i.name)} × ${i.quantity}</span><span>${(i.price * i.quantity).toLocaleString()}원</span></div>`).join("") +
-        `<div class="order-total"><span>현장 결제 예정 금액</span><span>${totalPrice.toLocaleString()}원</span></div>`;
+        `<div class="order-total"><span>모바일 결제 금액</span><span>${totalPrice.toLocaleString()}원</span></div>`;
       document.getElementById("checkout-modal").classList.add("open");
     }
 
@@ -463,12 +468,12 @@
 
       if (!name) return showToast("예약자 이름을 입력해 주세요.");
       if (!/^\d{4}$/.test(phone)) return showToast("전화번호 뒷 4자리(숫자 4자리)를 입력해 주세요.");
-      if (!agree) return showToast("현장 결제 안내에 동의해 주세요.");
+      if (!agree) return showToast("모바일 결제 안내에 동의해 주세요.");
       if (items.length === 0) return showToast("빵을 1개 이상 선택해 주세요.");
 
       const btn = document.getElementById("btn-submit-reserve");
       isSubmitting = true;
-      if (btn) { btn.disabled = true; btn.textContent = "예약 처리 중..."; }
+      if (btn) { btn.disabled = true; btn.textContent = "결제 및 예약 처리 중..."; }
 
       try {
         const res = await fetch("/api/waitings", {
@@ -499,12 +504,12 @@
         await loadBreads();
         switchTab("status");
         checkStatus();
-        showToast(`대기 번호 ${data.waiting_number}번이 발급되었습니다!`);
+        showToast(`결제 완료! 대기 번호 ${data.waiting_number}번이 발급되었습니다.`);
       } catch (e) {
         showToast("네트워크가 혼잡합니다. 잠시 후 다시 시도해 주세요.");
       } finally {
         isSubmitting = false;
-        if (btn) { btn.disabled = false; btn.textContent = "대기 번호 발급 및 예약 완료"; }
+        if (btn) { btn.disabled = false; btn.textContent = "결제 완료 및 대기 번호 발급"; }
       }
     }
 
@@ -561,7 +566,7 @@
         const itemRows = data.items.map(i => `<div class="info-row"><span>${esc(i.name)} × ${i.quantity}</span><span>${(i.price * i.quantity).toLocaleString()}원</span></div>`).join("");
         bodyHtml = `
           <div class="info-row"><span style="color:var(--muted);">예약자</span><strong>${esc(data.customer_name)} (${esc(data.phone_last4)})</strong></div>
-          <div class="info-row"><span style="color:var(--muted);">결제 상태</span><strong>${isCancelled ? "예약 취소됨" : (PAY_TEXT[data.payment_status] || esc(data.payment_status))}</strong></div>
+          <div class="info-row"><span style="color:var(--muted);">결제 상태</span><strong style="color:${data.payment_status === "PAID_MOBILE" || data.payment_status === "PAID_ONSITE" ? "var(--success)" : "var(--text)"};">${isCancelled ? (data.payment_status === "REFUNDED" ? PAY_TEXT.REFUNDED : "예약 취소됨") : (PAY_TEXT[data.payment_status] || esc(data.payment_status))}</strong></div>
           <div style="margin:10px 0 6px; font-weight:700; color:var(--brand);">예약 빵 목록</div>
           ${itemRows}
           <div class="order-total"><span>총 결제 금액</span><span>${data.total_price.toLocaleString()}원</span></div>`;

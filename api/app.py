@@ -111,6 +111,23 @@ def create_waiting():
     conn = get_db()
     try:
         with conn.cursor() as cur:
+            # 0) 진행 중(대기/호출) 중복 예약 차단 (같은 이름 + 전화번호 뒷 4자리)
+            cur.execute(
+                """SELECT waiting_number, status FROM waitings
+                   WHERE service_date = CURDATE()
+                     AND customer_name = %s
+                     AND phone_last4 = %s
+                     AND status IN ('WAITING', 'CALLED')
+                   LIMIT 1 FOR UPDATE""",
+                (customer_name, phone_last4)
+            )
+            existing = cur.fetchone()
+            if existing:
+                conn.rollback()
+                return jsonify({
+                    "error": f"이미 진행 중인 예약(대기번호 {existing['waiting_number']}번)이 있습니다. 수령 완료 또는 취소 후 다시 예약해 주세요."
+                }), 409
+
             total_price = 0
             # 1) 정렬된 순서대로 재고 행 잠금(FOR UPDATE) 및 수량 확인
             for bid, qty in sorted_items:
@@ -296,6 +313,58 @@ def update_waiting_status(waiting_id):
 
         conn.commit()
         return jsonify({"message": "상태가 변경되었습니다."})
+    except Exception as e:
+        conn.rollback()
+        return jsonify({"error": str(e)}), 500
+    finally:
+        conn.close()
+
+# 6-2. 운영자: 다음 N명(기본 5명) 대기 손님 일괄 호출
+@app.route("/api/admin/waitings/call-next", methods=["POST"])
+def call_next_waitings():
+    if not check_pin():
+        return jsonify({"error": "인증 실패"}), 401
+    data = request.get_json(silent=True) or {}
+    try:
+        count = int(data.get("count", 5))
+    except (TypeError, ValueError):
+        count = 5
+    count = max(1, min(count, 20))
+
+    conn = get_db()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                """SELECT id, waiting_number FROM waitings
+                   WHERE service_date = CURDATE() AND status = 'WAITING'
+                   ORDER BY id ASC
+                   LIMIT %s FOR UPDATE""",
+                (count,)
+            )
+            targets = cur.fetchall()
+            if not targets:
+                conn.rollback()
+                return jsonify({
+                    "called_count": 0,
+                    "called_numbers": [],
+                    "message": "호출할 대기 손님이 없습니다."
+                })
+
+            target_ids = [t["id"] for t in targets]
+            called_numbers = [t["waiting_number"] for t in targets]
+            placeholders = ",".join(["%s"] * len(target_ids))
+            cur.execute(
+                f"UPDATE waitings SET status = 'CALLED' WHERE id IN ({placeholders})",
+                tuple(target_ids)
+            )
+
+        conn.commit()
+        nums_str = ", ".join(f"{n}번" for n in called_numbers)
+        return jsonify({
+            "called_count": len(called_numbers),
+            "called_numbers": called_numbers,
+            "message": f"대기번호 {nums_str} ({len(called_numbers)}명)을 일괄 호출했습니다."
+        })
     except Exception as e:
         conn.rollback()
         return jsonify({"error": str(e)}), 500

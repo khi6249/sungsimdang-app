@@ -115,6 +115,7 @@
       cursor: pointer; color: #FFF; background: var(--brand);
     }
     .btn:hover { opacity: 0.9; }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
     .btn-blue { background: var(--blue); }
     .btn-green { background: var(--green); }
     .btn-red { background: var(--red); }
@@ -229,7 +230,10 @@
       <!-- 패널 1: 통합 대기열 -->
       <div class="panel active" id="panel-queue">
         <div class="card">
-          <div class="card-head"><h3>모바일 + 현장 통합 대기 목록</h3></div>
+          <div class="card-head">
+            <h3>모바일 + 현장 통합 대기 목록</h3>
+            <button class="btn btn-blue" id="btn-call-next" style="padding:9px 14px; font-size:13px;" onclick="callNextBatch(5)">📢 다음 5명 일괄 호출</button>
+          </div>
           <div class="toolbar">
             <button class="filter-pill active" onclick="setFilter('ALL', this)">전체</button>
             <button class="filter-pill" onclick="setFilter('WAITING', this)">대기 중</button>
@@ -545,6 +549,25 @@
               ` : `<span style="color:var(--muted); font-size:12.5px;">처리됨</span>`}
             </td>
           </tr>`).join("");
+    }
+
+    async function callNextBatch(count = 5) {
+      const btn = document.getElementById("btn-call-next");
+      if (btn) btn.disabled = true;
+      try {
+        const res = await fetch("/api/admin/waitings/call-next", {
+          method: "POST",
+          headers: getHeaders(),
+          body: JSON.stringify({ count })
+        });
+        if (res.status === 401) return doLogout();
+        const data = await res.json();
+        if (!res.ok) return showToast(data.error || "일괄 호출 실패");
+        showToast(data.message || "일괄 호출이 완료되었습니다.");
+        await refreshAll();
+      } finally {
+        if (btn) btn.disabled = false;
+      }
     }
 
     async function changeStatus(id, status) {

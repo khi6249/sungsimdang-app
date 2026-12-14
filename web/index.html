@@ -224,7 +224,7 @@
     <header>
       <div class="header-top">
         <h1 class="brand-title">🥖 성심당 스마트 픽업</h1>
-        <span class="live-pill"><span class="live-dot"></span>실시간 영업 중</span>
+        <span class="live-pill" id="live-pill"><span class="live-dot" id="live-dot"></span><span id="live-text">실시간 영업 중</span></span>
       </div>
       <p class="header-sub">대전 본점 시범 운영 · 메뉴당 1인 최대 5개 예약 가능</p>
     </header>
@@ -239,6 +239,10 @@
     <div class="container">
       <!-- 탭 1: 빵 선택 -->
       <div class="section active" id="sec-reserve">
+        <div id="mobile-paused-banner" style="display:none; background:#FEF3C7; border:1.5px solid #F59E0B; color:#92400E; border-radius:14px; padding:13px 15px; margin-bottom:12px; font-size:13px; line-height:1.55;">
+          <strong>⏸ 현장 혼잡으로 모바일 신규 예약이 일시 중단되었습니다.</strong><br/>
+          남은 수량 확인 및 기존 대기 번호 조회는 계속 가능하며, 신규 구매는 매장 현장 줄서기를 이용해 주세요.
+        </div>
         <div class="section-head">
           <h2>이번 회차 구워 나온 빵</h2>
           <span class="refresh-hint">5초마다 자동 갱신</span>
@@ -303,6 +307,7 @@
     let breads = [];
     let cart = {};
     let isSubmitting = false;
+    let mobileEnabled = true;
 
     const PAY_TEXT = { UNPAID_RESERVED: "현장 결제 예정", PAID_ONSITE: "현장 결제 완료" };
 
@@ -327,6 +332,38 @@
       if (tab === "status") renderRecentChip();
     }
 
+    function applyMobileStatusUI() {
+      const banner = document.getElementById("mobile-paused-banner");
+      const dot = document.getElementById("live-dot");
+      const text = document.getElementById("live-text");
+      if (banner) banner.style.display = mobileEnabled ? "none" : "block";
+      if (dot) {
+        dot.style.background = mobileEnabled ? "#4ADE80" : "#F59E0B";
+        dot.style.boxShadow = mobileEnabled ? "0 0 8px #4ADE80" : "0 0 8px #F59E0B";
+      }
+      if (text) text.textContent = mobileEnabled ? "실시간 영업 중" : "현장 전용 운영 중";
+      if (!mobileEnabled) {
+        cart = {};
+        closeModal();
+      }
+      renderBreads();
+    }
+
+    async function loadStoreStatus() {
+      try {
+        const res = await fetch("/api/store/status");
+        if (!res.ok) return;
+        const data = await res.json();
+        const next = Boolean(data.mobile_reservation_enabled);
+        if (next !== mobileEnabled) {
+          mobileEnabled = next;
+          applyMobileStatusUI();
+        }
+      } catch (e) {
+        console.error(e);
+      }
+    }
+
     function renderBreads() {
       const list = document.getElementById("bread-list");
       list.innerHTML = breads.map(b => {
@@ -347,9 +384,9 @@
               <span class="stock-chip ${chipClass}">${chipText}</span>
             </div>
             <div class="stepper">
-              <button onclick="changeQty(${b.id}, -1)" ${b.is_sold_out || q <= 0 ? "disabled" : ""}>−</button>
+              <button onclick="changeQty(${b.id}, -1)" ${!mobileEnabled || b.is_sold_out || q <= 0 ? "disabled" : ""}>−</button>
               <span>${q}</span>
-              <button onclick="changeQty(${b.id}, 1)" ${b.is_sold_out || q >= maxQty ? "disabled" : ""}>+</button>
+              <button onclick="changeQty(${b.id}, 1)" ${!mobileEnabled || b.is_sold_out || q >= maxQty ? "disabled" : ""}>+</button>
             </div>
           </div>`;
       }).join("");
@@ -401,7 +438,7 @@
       const isReserveTab = document.getElementById("sec-reserve").classList.contains("active");
       document.getElementById("bar-count").textContent = totalQty;
       document.getElementById("bar-price").textContent = totalPrice.toLocaleString();
-      document.getElementById("bottom-bar").classList.toggle("visible", totalQty > 0 && isReserveTab);
+      document.getElementById("bottom-bar").classList.toggle("visible", mobileEnabled && totalQty > 0 && isReserveTab);
     }
 
     function openModal() {
@@ -553,9 +590,11 @@
         </div>`;
     }
 
+    loadStoreStatus();
     loadBreads();
     renderRecentChip();
     setInterval(() => {
+      loadStoreStatus();
       loadBreads();
       if (document.getElementById("sec-status").classList.contains("active") && document.getElementById("search-num").value) {
         checkStatus();

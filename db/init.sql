@@ -41,6 +41,15 @@ CREATE TABLE IF NOT EXISTS reservation_items (
     FOREIGN KEY (bread_id) REFERENCES breads(id)
 );
 
+-- 매장 운영 설정 테이블 (모바일 접수 일시정지 등 멀티워커·재시작 영속 공유)
+CREATE TABLE IF NOT EXISTS store_settings (
+    setting_key VARCHAR(50) PRIMARY KEY,
+    setting_value VARCHAR(50) NOT NULL
+);
+
+INSERT IGNORE INTO store_settings (setting_key, setting_value) VALUES
+('mobile_reservation_enabled', '1');
+
 -- 초기 빵 4종 (S3 객체 URL 반영)
 INSERT INTO breads (name, price, image_url, remaining_qty) VALUES
 ('튀김소보로', 1700, 'https://ssd-bread-kim.s3.ap-southeast-2.amazonaws.com/%ED%8A%80%EA%B9%80%EC%86%8C%EB%B3%B4%EB%A1%9C.jpg', 20),

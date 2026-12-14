@@ -28,12 +28,21 @@ def get_db():
         write_timeout=10
     )
 
-def ensure_indexes():
-    """기존 DB 볼륨에도 동시성 조회·잠금 최적화 인덱스가 없으면 안전하게 생성"""
+def ensure_schema():
+    """기존 DB 볼륨에도 운영 설정 테이블 및 동시성 최적화 인덱스가 없으면 안전하게 생성"""
     try:
         conn = get_db()
         try:
             with conn.cursor() as cur:
+                cur.execute(
+                    """CREATE TABLE IF NOT EXISTS store_settings (
+                           setting_key VARCHAR(50) PRIMARY KEY,
+                           setting_value VARCHAR(50) NOT NULL
+                       )"""
+                )
+                cur.execute(
+                    "INSERT IGNORE INTO store_settings (setting_key, setting_value) VALUES ('mobile_reservation_enabled', '1')"
+                )
                 cur.execute("SHOW INDEX FROM waitings")
                 existing = {row["Key_name"] for row in cur.fetchall()}
                 if "idx_waitings_active_lookup" not in existing:
@@ -48,7 +57,14 @@ def ensure_indexes():
         finally:
             conn.close()
     except Exception as e:
-        app.logger.warning("Index check skipped: %s", e)
+        app.logger.warning("Schema check skipped: %s", e)
+
+def is_mobile_enabled(cur):
+    cur.execute(
+        "SELECT setting_value FROM store_settings WHERE setting_key = 'mobile_reservation_enabled'"
+    )
+    row = cur.fetchone()
+    return (row["setting_value"] != "0") if row else True
 
 def check_pin():
     return request.headers.get("X-Admin-Pin") == ADMIN_PIN
@@ -56,6 +72,43 @@ def check_pin():
 @app.route("/api/health")
 def health():
     return jsonify({"status": "ok"})
+
+# 0. 매장 운영 상태 조회 (모바일 예약 접수 가능 여부)
+@app.route("/api/store/status", methods=["GET"])
+def get_store_status():
+    conn = get_db()
+    try:
+        with conn.cursor() as cur:
+            enabled = is_mobile_enabled(cur)
+        return jsonify({"mobile_reservation_enabled": enabled})
+    finally:
+        conn.close()
+
+# 0-2. 운영자: 모바일 예약 일시정지 / 재개 (현장 혼잡 모드)
+@app.route("/api/admin/store/mobile-status", methods=["POST"])
+def set_mobile_status():
+    if not check_pin():
+        return jsonify({"error": "인증 실패"}), 401
+    data = request.get_json(silent=True) or {}
+    enabled = bool(data.get("enabled", True))
+    val = "1" if enabled else "0"
+
+    conn = get_db()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                """INSERT INTO store_settings (setting_key, setting_value)
+                   VALUES ('mobile_reservation_enabled', %s)
+                   ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)""",
+                (val,)
+            )
+        conn.commit()
+        return jsonify({
+            "mobile_reservation_enabled": enabled,
+            "message": "모바일 신규 예약이 재개되었습니다." if enabled else "모바일 신규 예약이 일시 중단되었습니다. (현장 전용 모드)"
+        })
+    finally:
+        conn.close()
 
 # 1. 빵 목록 및 남은 수량 조회
 @app.route("/api/breads", methods=["GET"])
@@ -150,6 +203,13 @@ def create_waiting():
                 with conn.cursor() as cur:
                     # 락 대기 타임아웃을 5초로 제한해 무한 대기 방지
                     cur.execute("SET SESSION innodb_lock_wait_timeout = 5")
+
+                    # -1) 현장 혼잡 모드(모바일 예약 일시정지) 확인 (현장 접수 ONSITE는 항상 허용)
+                    if channel == "MOBILE" and not is_mobile_enabled(cur):
+                        conn.rollback()
+                        return jsonify({
+                            "error": "현재 현장 혼잡으로 모바일 신규 예약이 일시 중단되었습니다. 매장 현장에서 접수해 주세요."
+                        }), 503
 
                     # 0) 진행 중(대기/호출) 중복 예약 차단 (같은 이름 + 전화번호 뒷 4자리)
                     cur.execute(
@@ -521,8 +581,8 @@ def admin_summary():
     finally:
         conn.close()
 
-# Gunicorn(--preload) 및 직접 실행 모두에서 시작 시 누락된 복합 인덱스를 1회 안전하게 생성
-ensure_indexes()
+# Gunicorn(--preload) 및 직접 실행 모두에서 시작 시 스키마·복합 인덱스를 1회 안전하게 점검
+ensure_schema()
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=5000, threaded=True)

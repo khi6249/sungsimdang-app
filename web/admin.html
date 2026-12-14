@@ -207,6 +207,7 @@
         <span class="live-badge"><span class="live-dot"></span><span id="clock">--:--:--</span> · 5초 동기화</span>
       </div>
       <div class="topbar-right">
+        <button class="btn btn-green" id="btn-mobile-toggle" onclick="toggleMobileReservation()">🟢 모바일 접수 중</button>
         <button class="btn btn-gray" onclick="refreshAll()">새로고침</button>
         <button class="btn btn-red" onclick="doLogout()">로그아웃</button>
       </div>
@@ -317,6 +318,7 @@
     let onsiteCart = {};
     let currentFilter = "ALL";
     let autoTimer = null;
+    let mobileReservationEnabled = true;
 
     const STATUS_MAP = { WAITING: "대기", CALLED: "호출", COMPLETED: "수령 완료", CANCELLED: "취소/노쇼" };
     const PAY_MAP = { UNPAID_RESERVED: "현장결제 예정", PAID_ONSITE: "현장결제 완료" };
@@ -685,8 +687,55 @@
         </div>`;
     }
 
+    function renderMobileToggleBtn() {
+      const btn = document.getElementById("btn-mobile-toggle");
+      if (!btn) return;
+      if (mobileReservationEnabled) {
+        btn.className = "btn btn-green";
+        btn.textContent = "🟢 모바일 접수 중 (중단)";
+      } else {
+        btn.className = "btn";
+        btn.style.background = "#D97706";
+        btn.textContent = "⏸ 모바일 중단 · 현장 전용 (재개)";
+      }
+      if (mobileReservationEnabled) btn.style.background = "";
+    }
+
+    async function loadStoreStatus() {
+      const res = await fetch("/api/store/status");
+      if (!res.ok) return;
+      const data = await res.json();
+      mobileReservationEnabled = Boolean(data.mobile_reservation_enabled);
+      renderMobileToggleBtn();
+    }
+
+    async function toggleMobileReservation() {
+      const next = !mobileReservationEnabled;
+      if (!next && !confirm("현장 혼잡 모드로 전환하여 모바일 신규 예약을 일시 중단하시겠습니까?\n(현장 손님 등록과 기존 대기 조회는 그대로 유지됩니다.)")) {
+        return;
+      }
+      const btn = document.getElementById("btn-mobile-toggle");
+      if (btn) btn.disabled = true;
+      try {
+        const res = await fetch("/api/admin/store/mobile-status", {
+          method: "POST",
+          headers: getHeaders(),
+          body: JSON.stringify({ enabled: next })
+        });
+        if (res.status === 401) return doLogout();
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) return showToast(data.error || "설정 변경 실패");
+        mobileReservationEnabled = Boolean(data.mobile_reservation_enabled);
+        renderMobileToggleBtn();
+        showToast(data.message || "모바일 접수 상태가 변경되었습니다.");
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
+
     function refreshAll() {
       if (!adminPin) return;
+      loadStoreStatus();
       loadBreads();
       loadWaitings();
     }

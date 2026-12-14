@@ -1,5 +1,8 @@
 import os
+import random
 import re
+import threading
+import time
 from flask import Flask, request, jsonify
 import pymysql
 
@@ -7,6 +10,9 @@ app = Flask(__name__)
 
 ADMIN_PIN = os.environ.get("ADMIN_PIN", "1234")
 MAX_QTY_PER_BREAD = 5  # 메뉴당 1인 최대 예약 가능 수량
+MAX_CALLED_CAPACITY = 5  # 길가 혼잡 방지를 위한 매장 앞 최대 동시 호출 정원
+MAX_CONCURRENT_RESERVATIONS = 20  # 폭주 시 DB 과부하·OOM 방지를 위한 동시 예약 트랜잭션 상한
+RESERVE_SEMAPHORE = threading.BoundedSemaphore(MAX_CONCURRENT_RESERVATIONS)
 
 def get_db():
     return pymysql.connect(
@@ -16,8 +22,33 @@ def get_db():
         database=os.environ.get("DB_NAME", "sungsimdang"),
         charset="utf8mb4",
         cursorclass=pymysql.cursors.DictCursor,
-        autocommit=False
+        autocommit=False,
+        connect_timeout=5,
+        read_timeout=10,
+        write_timeout=10
     )
+
+def ensure_indexes():
+    """기존 DB 볼륨에도 동시성 조회·잠금 최적화 인덱스가 없으면 안전하게 생성"""
+    try:
+        conn = get_db()
+        try:
+            with conn.cursor() as cur:
+                cur.execute("SHOW INDEX FROM waitings")
+                existing = {row["Key_name"] for row in cur.fetchall()}
+                if "idx_waitings_active_lookup" not in existing:
+                    cur.execute(
+                        "CREATE INDEX idx_waitings_active_lookup ON waitings (service_date, customer_name, phone_last4, status)"
+                    )
+                if "idx_waitings_date_status" not in existing:
+                    cur.execute(
+                        "CREATE INDEX idx_waitings_date_status ON waitings (service_date, status, id)"
+                    )
+            conn.commit()
+        finally:
+            conn.close()
+    except Exception as e:
+        app.logger.warning("Index check skipped: %s", e)
 
 def check_pin():
     return request.headers.get("X-Admin-Pin") == ADMIN_PIN
@@ -108,78 +139,110 @@ def create_waiting():
     # 데드락(교착 상태) 방지를 위해 항상 bread_id 오름차순으로 잠금 획득
     sorted_items = sorted(merged.items(), key=lambda x: x[0])
 
-    conn = get_db()
+    # 폭주 시 DB 커넥션 고갈·서버 다운 방지 (최대 20개 동시 예약 트랜잭션 허용, 3초 대기)
+    if not RESERVE_SEMAPHORE.acquire(timeout=3.0):
+        return jsonify({"error": "현재 예약 요청이 매우 많습니다. 2~3초 후 다시 시도해 주세요."}), 503
+
     try:
-        with conn.cursor() as cur:
-            # 0) 진행 중(대기/호출) 중복 예약 차단 (같은 이름 + 전화번호 뒷 4자리)
-            cur.execute(
-                """SELECT waiting_number, status FROM waitings
-                   WHERE service_date = CURDATE()
-                     AND customer_name = %s
-                     AND phone_last4 = %s
-                     AND status IN ('WAITING', 'CALLED')
-                   LIMIT 1 FOR UPDATE""",
-                (customer_name, phone_last4)
-            )
-            existing = cur.fetchone()
-            if existing:
-                conn.rollback()
+        for attempt in range(3):
+            conn = get_db()
+            try:
+                with conn.cursor() as cur:
+                    # 락 대기 타임아웃을 5초로 제한해 무한 대기 방지
+                    cur.execute("SET SESSION innodb_lock_wait_timeout = 5")
+
+                    # 0) 진행 중(대기/호출) 중복 예약 차단 (같은 이름 + 전화번호 뒷 4자리)
+                    cur.execute(
+                        """SELECT waiting_number, status FROM waitings
+                           WHERE service_date = CURDATE()
+                             AND customer_name = %s
+                             AND phone_last4 = %s
+                             AND status IN ('WAITING', 'CALLED')
+                           LIMIT 1 FOR UPDATE""",
+                        (customer_name, phone_last4)
+                    )
+                    existing = cur.fetchone()
+                    if existing:
+                        conn.rollback()
+                        return jsonify({
+                            "error": f"이미 진행 중인 예약(대기번호 {existing['waiting_number']}번)이 있습니다. 수령 완료 또는 취소 후 다시 예약해 주세요."
+                        }), 409
+
+                    total_price = 0
+                    # 1) 정렬된 순서대로 재고 행 잠금(FOR UPDATE) 및 수량 확인
+                    for bid, qty in sorted_items:
+                        cur.execute("SELECT name, price, remaining_qty FROM breads WHERE id = %s FOR UPDATE", (bid,))
+                        bread = cur.fetchone()
+                        if not bread:
+                            conn.rollback()
+                            return jsonify({"error": "존재하지 않는 빵입니다."}), 404
+                        if bread["remaining_qty"] < qty:
+                            conn.rollback()
+                            return jsonify({"error": f"'{bread['name']}' 남은 수량이 부족합니다. (남은 수량: {bread['remaining_qty']}개)"}), 409
+                        total_price += bread["price"] * qty
+
+                    # 2) 조건부 재고 차감 (음수 재고 이중 차단)
+                    for bid, qty in sorted_items:
+                        cur.execute(
+                            "UPDATE breads SET remaining_qty = remaining_qty - %s WHERE id = %s AND remaining_qty >= %s",
+                            (qty, bid, qty)
+                        )
+                        if cur.rowcount != 1:
+                            conn.rollback()
+                            return jsonify({"error": "동시 예약으로 남은 수량이 변동되었습니다. 수량을 다시 확인해 주세요."}), 409
+
+                    # 3) 당일 대기번호 원자적 발급 (중복 발급 원천 차단)
+                    cur.execute(
+                        "INSERT INTO daily_counters (service_date, last_number) VALUES (CURDATE(), 0) "
+                        "ON DUPLICATE KEY UPDATE last_number = last_number"
+                    )
+                    cur.execute("SELECT last_number FROM daily_counters WHERE service_date = CURDATE() FOR UPDATE")
+                    next_num = cur.fetchone()["last_number"] + 1
+                    cur.execute("UPDATE daily_counters SET last_number = %s WHERE service_date = CURDATE()", (next_num,))
+
+                    # 4) 대기열 및 예약 상세 저장
+                    cur.execute(
+                        """INSERT INTO waitings (service_date, waiting_number, channel, customer_name, phone_last4, total_price, payment_status, status)
+                           VALUES (CURDATE(), %s, %s, %s, %s, %s, 'UNPAID_RESERVED', 'WAITING')""",
+                        (next_num, channel, customer_name, phone_last4, total_price)
+                    )
+                    waiting_id = cur.lastrowid
+
+                    for bid, qty in sorted_items:
+                        cur.execute(
+                            "INSERT INTO reservation_items (waiting_id, bread_id, quantity) VALUES (%s, %s, %s)",
+                            (waiting_id, bid, qty)
+                        )
+
+                conn.commit()
                 return jsonify({
-                    "error": f"이미 진행 중인 예약(대기번호 {existing['waiting_number']}번)이 있습니다. 수령 완료 또는 취소 후 다시 예약해 주세요."
-                }), 409
-
-            total_price = 0
-            # 1) 정렬된 순서대로 재고 행 잠금(FOR UPDATE) 및 수량 확인
-            for bid, qty in sorted_items:
-                cur.execute("SELECT name, price, remaining_qty FROM breads WHERE id = %s FOR UPDATE", (bid,))
-                bread = cur.fetchone()
-                if not bread:
-                    conn.rollback()
-                    return jsonify({"error": "존재하지 않는 빵입니다."}), 404
-                if bread["remaining_qty"] < qty:
-                    conn.rollback()
-                    return jsonify({"error": f"'{bread['name']}' 남은 수량이 부족합니다. (남은 수량: {bread['remaining_qty']}개)"}), 409
-                total_price += bread["price"] * qty
-
-            # 2) 재고 차감
-            for bid, qty in sorted_items:
-                cur.execute("UPDATE breads SET remaining_qty = remaining_qty - %s WHERE id = %s", (qty, bid))
-
-            # 3) 당일 대기번호 원자적 발급 (중복 발급 원천 차단)
-            cur.execute(
-                "INSERT INTO daily_counters (service_date, last_number) VALUES (CURDATE(), 0) "
-                "ON DUPLICATE KEY UPDATE last_number = last_number"
-            )
-            cur.execute("SELECT last_number FROM daily_counters WHERE service_date = CURDATE() FOR UPDATE")
-            next_num = cur.fetchone()["last_number"] + 1
-            cur.execute("UPDATE daily_counters SET last_number = %s WHERE service_date = CURDATE()", (next_num,))
-
-            # 4) 대기열 및 예약 상세 저장
-            cur.execute(
-                """INSERT INTO waitings (service_date, waiting_number, channel, customer_name, phone_last4, total_price, payment_status, status)
-                   VALUES (CURDATE(), %s, %s, %s, %s, %s, 'UNPAID_RESERVED', 'WAITING')""",
-                (next_num, channel, customer_name, phone_last4, total_price)
-            )
-            waiting_id = cur.lastrowid
-
-            for bid, qty in sorted_items:
-                cur.execute(
-                    "INSERT INTO reservation_items (waiting_id, bread_id, quantity) VALUES (%s, %s, %s)",
-                    (waiting_id, bid, qty)
-                )
-
-        conn.commit()
-        return jsonify({
-            "waiting_id": waiting_id,
-            "waiting_number": next_num,
-            "total_price": total_price,
-            "message": "대기 등록 및 빵 예약이 완료되었습니다."
-        }), 201
-    except Exception as e:
-        conn.rollback()
-        return jsonify({"error": str(e)}), 500
+                    "waiting_id": waiting_id,
+                    "waiting_number": next_num,
+                    "total_price": total_price,
+                    "message": "대기 등록 및 빵 예약이 완료되었습니다."
+                }), 201
+            except pymysql.err.OperationalError as e:
+                conn.rollback()
+                # 데드락(1213) 또는 락 대기 초과(1205) 발생 시 짧은 지터 후 자동 재시도
+                if e.args and e.args[0] in (1213, 1205):
+                    if attempt < 2:
+                        time.sleep(random.uniform(0.05, 0.15))
+                        continue
+                    return jsonify({"error": "동시 예약 요청이 몰려 처리가 지연되고 있습니다. 잠시 후 다시 시도해 주세요."}), 503
+                return jsonify({"error": "일시적인 서버 오류가 발생했습니다. 잠시 후 다시 시도해 주세요."}), 500
+            except pymysql.err.IntegrityError:
+                conn.rollback()
+                if attempt < 2:
+                    time.sleep(random.uniform(0.05, 0.15))
+                    continue
+                return jsonify({"error": "동시 요청이 충돌했습니다. 다시 시도해 주세요."}), 409
+            except Exception as e:
+                conn.rollback()
+                return jsonify({"error": str(e)}), 500
+            finally:
+                conn.close()
     finally:
-        conn.close()
+        RESERVE_SEMAPHORE.release()
 
 # 4. 손님: 대기번호 조회 (전화번호 뒷 4자리 일치 시에만 상세 내역 반환)
 @app.route("/api/waitings/<int:waiting_number>", methods=["GET"])
@@ -266,17 +329,20 @@ def admin_get_waitings():
     finally:
         conn.close()
 
-# 6. 운영자: 대기 상태 변경 (노쇼/취소 시 트랜잭션 재고 자동 복구)
+# 6. 운영자: 대기 상태 변경 (노쇼/취소 시 재고 복구 + 호출 정원 내 다음 1명 자동 보충)
 @app.route("/api/admin/waitings/<int:waiting_id>/status", methods=["PATCH"])
 def update_waiting_status(waiting_id):
     if not check_pin():
         return jsonify({"error": "인증 실패"}), 401
-    new_status = (request.get_json() or {}).get("status")
+    payload = request.get_json(silent=True) or {}
+    new_status = payload.get("status")
+    auto_call_next = bool(payload.get("auto_call_next", False))
     if new_status not in ("WAITING", "CALLED", "COMPLETED", "CANCELLED"):
         return jsonify({"error": "잘못된 상태값입니다."}), 400
 
     conn = get_db()
     try:
+        auto_called_number = None
         with conn.cursor() as cur:
             cur.execute("SELECT status FROM waitings WHERE id = %s FOR UPDATE", (waiting_id,))
             w = cur.fetchone()
@@ -289,13 +355,39 @@ def update_waiting_status(waiting_id):
                 conn.rollback()
                 return jsonify({"error": "이미 수령 완료 또는 취소 처리된 내역입니다."}), 409
 
+            prev_status = w["status"]
+
+            # 1) 상태 업데이트 (데드락 방지를 위해 waitings 잠금·갱신을 breads보다 먼저 처리)
             if new_status == "COMPLETED":
                 cur.execute(
                     "UPDATE waitings SET status = 'COMPLETED', payment_status = 'PAID_ONSITE' WHERE id = %s",
                     (waiting_id,)
                 )
             elif new_status == "CANCELLED":
-                # 예약했던 빵 수량을 bread_id 오름차순으로 잠그고 재고 복구
+                cur.execute("UPDATE waitings SET status = 'CANCELLED' WHERE id = %s", (waiting_id,))
+            else:
+                cur.execute("UPDATE waitings SET status = %s WHERE id = %s", (new_status, waiting_id))
+
+            # 2) 호출 중이던 손님이 퇴장(완료/취소)하면, 정원 미만일 때 다음 대기자 1명만 자동 보충
+            if auto_call_next and prev_status == "CALLED" and new_status in ("COMPLETED", "CANCELLED"):
+                cur.execute(
+                    "SELECT COUNT(*) AS cnt FROM waitings WHERE service_date = CURDATE() AND status = 'CALLED'"
+                )
+                remaining_called = cur.fetchone()["cnt"]
+                if remaining_called < MAX_CALLED_CAPACITY:
+                    cur.execute(
+                        """SELECT id, waiting_number FROM waitings
+                           WHERE service_date = CURDATE() AND status = 'WAITING'
+                           ORDER BY id ASC
+                           LIMIT 1 FOR UPDATE"""
+                    )
+                    nxt = cur.fetchone()
+                    if nxt:
+                        cur.execute("UPDATE waitings SET status = 'CALLED' WHERE id = %s", (nxt["id"],))
+                        auto_called_number = nxt["waiting_number"]
+
+            # 3) 노쇼/취소 시 예약했던 빵 수량을 bread_id 오름차순으로 잠그고 재고 복구
+            if new_status == "CANCELLED":
                 cur.execute(
                     "SELECT bread_id, quantity FROM reservation_items WHERE waiting_id = %s ORDER BY bread_id ASC",
                     (waiting_id,)
@@ -307,39 +399,57 @@ def update_waiting_status(waiting_id):
                         "UPDATE breads SET remaining_qty = remaining_qty + %s WHERE id = %s",
                         (item["quantity"], item["bread_id"])
                     )
-                cur.execute("UPDATE waitings SET status = 'CANCELLED' WHERE id = %s", (waiting_id,))
-            else:
-                cur.execute("UPDATE waitings SET status = %s WHERE id = %s", (new_status, waiting_id))
 
         conn.commit()
-        return jsonify({"message": "상태가 변경되었습니다."})
+        return jsonify({
+            "message": "상태가 변경되었습니다.",
+            "auto_called_number": auto_called_number
+        })
     except Exception as e:
         conn.rollback()
         return jsonify({"error": str(e)}), 500
     finally:
         conn.close()
 
-# 6-2. 운영자: 다음 N명(기본 5명) 대기 손님 일괄 호출
+# 6-2. 운영자: 매장 앞 호출 정원(최대 5명) 내 빈자리만큼 일괄 호출
 @app.route("/api/admin/waitings/call-next", methods=["POST"])
 def call_next_waitings():
     if not check_pin():
         return jsonify({"error": "인증 실패"}), 401
     data = request.get_json(silent=True) or {}
     try:
-        count = int(data.get("count", 5))
+        count = int(data.get("count", MAX_CALLED_CAPACITY))
     except (TypeError, ValueError):
-        count = 5
-    count = max(1, min(count, 20))
+        count = MAX_CALLED_CAPACITY
+    count = max(1, min(count, MAX_CALLED_CAPACITY))
 
     conn = get_db()
     try:
         with conn.cursor() as cur:
             cur.execute(
+                """SELECT COUNT(*) AS cnt FROM waitings
+                   WHERE service_date = CURDATE() AND status = 'CALLED'
+                   FOR UPDATE"""
+            )
+            current_called = cur.fetchone()["cnt"]
+            available_slots = MAX_CALLED_CAPACITY - current_called
+            if available_slots <= 0:
+                conn.rollback()
+                return jsonify({
+                    "called_count": 0,
+                    "called_numbers": [],
+                    "current_called": current_called,
+                    "max_called": MAX_CALLED_CAPACITY,
+                    "error": f"매장 앞 호출 정원({MAX_CALLED_CAPACITY}명)이 가득 찼습니다. 수령 완료 후 다시 호출해 주세요."
+                }), 409
+
+            to_call = min(count, available_slots)
+            cur.execute(
                 """SELECT id, waiting_number FROM waitings
                    WHERE service_date = CURDATE() AND status = 'WAITING'
                    ORDER BY id ASC
                    LIMIT %s FOR UPDATE""",
-                (count,)
+                (to_call,)
             )
             targets = cur.fetchall()
             if not targets:
@@ -347,6 +457,8 @@ def call_next_waitings():
                 return jsonify({
                     "called_count": 0,
                     "called_numbers": [],
+                    "current_called": current_called,
+                    "max_called": MAX_CALLED_CAPACITY,
                     "message": "호출할 대기 손님이 없습니다."
                 })
 
@@ -359,11 +471,14 @@ def call_next_waitings():
             )
 
         conn.commit()
+        new_called = current_called + len(called_numbers)
         nums_str = ", ".join(f"{n}번" for n in called_numbers)
         return jsonify({
             "called_count": len(called_numbers),
             "called_numbers": called_numbers,
-            "message": f"대기번호 {nums_str} ({len(called_numbers)}명)을 일괄 호출했습니다."
+            "current_called": new_called,
+            "max_called": MAX_CALLED_CAPACITY,
+            "message": f"빈자리 {len(called_numbers)}명 호출 완료: {nums_str} (매장 앞 {new_called}/{MAX_CALLED_CAPACITY}명)"
         })
     except Exception as e:
         conn.rollback()
@@ -407,4 +522,5 @@ def admin_summary():
         conn.close()
 
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=5000)
+    ensure_indexes()
+    app.run(host="0.0.0.0", port=5000, threaded=True)

@@ -27,7 +27,9 @@ CREATE TABLE IF NOT EXISTS waitings (
     payment_status ENUM('UNPAID_RESERVED', 'PAID_ONSITE') NOT NULL DEFAULT 'UNPAID_RESERVED',
     status ENUM('WAITING', 'CALLED', 'COMPLETED', 'CANCELLED') NOT NULL DEFAULT 'WAITING',
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    UNIQUE KEY uq_date_waiting_num (service_date, waiting_number)
+    UNIQUE KEY uq_date_waiting_num (service_date, waiting_number),
+    KEY idx_waitings_active_lookup (service_date, customer_name, phone_last4, status),
+    KEY idx_waitings_date_status (service_date, status, id)
 );
 
 CREATE TABLE IF NOT EXISTS reservation_items (

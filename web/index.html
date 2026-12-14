@@ -152,6 +152,7 @@
       color: #FFF; font-size: 16px; font-weight: 800; cursor: pointer;
     }
     .btn-primary:active { transform: scale(0.99); }
+    .btn-primary:disabled { opacity: 0.55; cursor: not-allowed; transform: none; }
 
     .card {
       background: var(--surface); border-radius: var(--radius); padding: 18px;
@@ -292,7 +293,7 @@
         <input type="checkbox" id="pay-agree" />
         <span><strong>[현장 결제 안내]</strong> 선결제 없이 대기 예약만 진행되며, 호출 후 매장에서 수령 시 현장 결제를 진행합니다.</span>
       </label>
-      <button class="btn-primary" onclick="submitReservation()">대기 번호 발급 및 예약 완료</button>
+      <button class="btn-primary" id="btn-submit-reserve" onclick="submitReservation()">대기 번호 발급 및 예약 완료</button>
     </div>
   </div>
 
@@ -301,6 +302,7 @@
   <script>
     let breads = [];
     let cart = {};
+    let isSubmitting = false;
 
     const PAY_TEXT = { UNPAID_RESERVED: "현장 결제 예정", PAID_ONSITE: "현장 결제 완료" };
 
@@ -325,36 +327,41 @@
       if (tab === "status") renderRecentChip();
     }
 
+    function renderBreads() {
+      const list = document.getElementById("bread-list");
+      list.innerHTML = breads.map(b => {
+        const maxQty = Math.min(b.remaining_qty, b.max_per_order || 5);
+        const q = Math.min(cart[b.id] || 0, maxQty);
+        cart[b.id] = q;
+        const chipClass = b.is_sold_out ? "out" : (b.remaining_qty <= 5 ? "low" : "");
+        const chipText = b.is_sold_out ? "품절" : (b.remaining_qty <= 5 ? `품절 임박 · ${b.remaining_qty}개 남음` : `${b.remaining_qty}개 남음`);
+        return `
+          <div class="bread-card ${b.is_sold_out ? "sold-out" : ""} ${q > 0 ? "selected" : ""}">
+            <div class="thumb-wrap">
+              <img src="${esc(b.image_url)}" alt="${esc(b.name)}" />
+              ${b.is_sold_out ? '<div class="sold-overlay">품절</div>' : ""}
+            </div>
+            <div class="bread-info">
+              <div class="bread-name">${esc(b.name)}</div>
+              <div class="bread-price">${b.price.toLocaleString()}원</div>
+              <span class="stock-chip ${chipClass}">${chipText}</span>
+            </div>
+            <div class="stepper">
+              <button onclick="changeQty(${b.id}, -1)" ${b.is_sold_out || q <= 0 ? "disabled" : ""}>−</button>
+              <span>${q}</span>
+              <button onclick="changeQty(${b.id}, 1)" ${b.is_sold_out || q >= maxQty ? "disabled" : ""}>+</button>
+            </div>
+          </div>`;
+      }).join("");
+      updateBottomBar();
+    }
+
     async function loadBreads() {
       try {
         const res = await fetch("/api/breads");
+        if (!res.ok) return;
         breads = await res.json();
-        const list = document.getElementById("bread-list");
-        list.innerHTML = breads.map(b => {
-          const maxQty = Math.min(b.remaining_qty, b.max_per_order || 5);
-          const q = Math.min(cart[b.id] || 0, maxQty);
-          cart[b.id] = q;
-          const chipClass = b.is_sold_out ? "out" : (b.remaining_qty <= 5 ? "low" : "");
-          const chipText = b.is_sold_out ? "품절" : (b.remaining_qty <= 5 ? `품절 임박 · ${b.remaining_qty}개 남음` : `${b.remaining_qty}개 남음`);
-          return `
-            <div class="bread-card ${b.is_sold_out ? "sold-out" : ""} ${q > 0 ? "selected" : ""}">
-              <div class="thumb-wrap">
-                <img src="${esc(b.image_url)}" alt="${esc(b.name)}" />
-                ${b.is_sold_out ? '<div class="sold-overlay">품절</div>' : ""}
-              </div>
-              <div class="bread-info">
-                <div class="bread-name">${esc(b.name)}</div>
-                <div class="bread-price">${b.price.toLocaleString()}원</div>
-                <span class="stock-chip ${chipClass}">${chipText}</span>
-              </div>
-              <div class="stepper">
-                <button onclick="changeQty(${b.id}, -1)" ${b.is_sold_out || q <= 0 ? "disabled" : ""}>−</button>
-                <span>${q}</span>
-                <button onclick="changeQty(${b.id}, 1)" ${b.is_sold_out || q >= maxQty ? "disabled" : ""}>+</button>
-              </div>
-            </div>`;
-        }).join("");
-        updateBottomBar();
+        renderBreads();
       } catch (e) {
         console.error(e);
       }
@@ -373,7 +380,7 @@
         return;
       }
       cart[id] = next;
-      loadBreads();
+      renderBreads();
     }
 
     function getCartSummary() {
@@ -411,6 +418,7 @@
     }
 
     async function submitReservation() {
+      if (isSubmitting) return;
       const name = document.getElementById("customer-name").value.trim();
       const phone = document.getElementById("customer-phone").value.trim();
       const agree = document.getElementById("pay-agree").checked;
@@ -421,32 +429,46 @@
       if (!agree) return showToast("현장 결제 안내에 동의해 주세요.");
       if (items.length === 0) return showToast("빵을 1개 이상 선택해 주세요.");
 
-      const res = await fetch("/api/waitings", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          channel: "MOBILE",
-          customer_name: name,
-          phone_last4: phone,
-          items: items.map(i => ({ bread_id: i.bread_id, quantity: i.quantity }))
-        })
-      });
-      const data = await res.json();
-      if (!res.ok) return showToast(data.error || "예약에 실패했습니다.");
+      const btn = document.getElementById("btn-submit-reserve");
+      isSubmitting = true;
+      if (btn) { btn.disabled = true; btn.textContent = "예약 처리 중..."; }
 
-      localStorage.setItem("ssd_recent_ticket", JSON.stringify({ num: data.waiting_number, name, phone_last4: phone }));
-      cart = {};
-      document.getElementById("customer-name").value = "";
-      document.getElementById("customer-phone").value = "";
-      document.getElementById("pay-agree").checked = false;
-      closeModal();
+      try {
+        const res = await fetch("/api/waitings", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            channel: "MOBILE",
+            customer_name: name,
+            phone_last4: phone,
+            items: items.map(i => ({ bread_id: i.bread_id, quantity: i.quantity }))
+          })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          if (res.status === 409) await loadBreads();
+          return showToast(data.error || "예약에 실패했습니다. 잠시 후 다시 시도해 주세요.");
+        }
 
-      document.getElementById("search-num").value = data.waiting_number;
-      document.getElementById("search-phone").value = phone;
-      await loadBreads();
-      switchTab("status");
-      checkStatus();
-      showToast(`대기 번호 ${data.waiting_number}번이 발급되었습니다!`);
+        localStorage.setItem("ssd_recent_ticket", JSON.stringify({ num: data.waiting_number, name, phone_last4: phone }));
+        cart = {};
+        document.getElementById("customer-name").value = "";
+        document.getElementById("customer-phone").value = "";
+        document.getElementById("pay-agree").checked = false;
+        closeModal();
+
+        document.getElementById("search-num").value = data.waiting_number;
+        document.getElementById("search-phone").value = phone;
+        await loadBreads();
+        switchTab("status");
+        checkStatus();
+        showToast(`대기 번호 ${data.waiting_number}번이 발급되었습니다!`);
+      } catch (e) {
+        showToast("네트워크가 혼잡합니다. 잠시 후 다시 시도해 주세요.");
+      } finally {
+        isSubmitting = false;
+        if (btn) { btn.disabled = false; btn.textContent = "대기 번호 발급 및 예약 완료"; }
+      }
     }
 
     function renderRecentChip() {

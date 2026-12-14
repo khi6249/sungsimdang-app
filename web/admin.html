@@ -215,7 +215,7 @@
     <div class="wrap">
       <div class="kpi-grid">
         <div class="kpi"><div class="kpi-label">현재 대기 인원</div><div class="kpi-val" id="kpi-wait" style="color:var(--blue);">0명</div></div>
-        <div class="kpi"><div class="kpi-label">매장 호출 중</div><div class="kpi-val" id="kpi-call" style="color:var(--amber);">0명</div></div>
+        <div class="kpi"><div class="kpi-label">매장 호출 중 (정원 5명)</div><div class="kpi-val" id="kpi-call" style="color:var(--amber);">0 / 5명</div></div>
         <div class="kpi"><div class="kpi-label">당일 수령 완료</div><div class="kpi-val" id="kpi-done" style="color:var(--green);">0명</div></div>
         <div class="kpi"><div class="kpi-label">남은 빵 총 수량</div><div class="kpi-val" id="kpi-stock" style="color:var(--brand);">0개</div></div>
       </div>
@@ -232,7 +232,13 @@
         <div class="card">
           <div class="card-head">
             <h3>모바일 + 현장 통합 대기 목록</h3>
-            <button class="btn btn-blue" id="btn-call-next" style="padding:9px 14px; font-size:13px;" onclick="callNextBatch(5)">📢 다음 5명 일괄 호출</button>
+            <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+              <label style="display:inline-flex; align-items:center; gap:6px; font-size:12.5px; font-weight:700; color:var(--brand); background:#FAF6F0; border:1px solid #E5D9CC; padding:7px 11px; border-radius:8px; cursor:pointer;">
+                <input type="checkbox" id="auto-call-toggle" checked onchange="saveAutoCallPref()" style="accent-color:var(--brand); width:15px; height:15px;" />
+                1명 완료·취소 시 다음 1명 자동 보충
+              </label>
+              <button class="btn btn-blue" id="btn-call-next" style="padding:9px 14px; font-size:13px;" onclick="callNextBatch(5)">📢 호출 정원 채우기 (최대 5명)</button>
+            </div>
           </div>
           <div class="toolbar">
             <button class="filter-pill active" onclick="setFilter('ALL', this)">전체</button>
@@ -269,7 +275,7 @@
             </div>
             <div style="display:flex; gap:8px;">
               <button class="btn btn-outline" onclick="onsiteCart={}; renderOnsiteGrid();">선택 초기화</button>
-              <button class="btn" style="padding:12px 20px; font-size:14px;" onclick="registerOnsite()">현장 대기번호 발급</button>
+              <button class="btn" id="btn-register-onsite" style="padding:12px 20px; font-size:14px;" onclick="registerOnsite()">현장 대기번호 발급</button>
             </div>
           </div>
         </div>
@@ -401,6 +407,7 @@
 
     async function loadBreads() {
       const res = await fetch("/api/breads");
+      if (!res.ok) return;
       cachedBreads = await res.json();
       const totalStock = cachedBreads.reduce((acc, b) => acc + b.remaining_qty, 0);
       document.getElementById("kpi-stock").textContent = `${totalStock}개`;
@@ -484,6 +491,8 @@
     }
 
     async function registerOnsite() {
+      const btn = document.getElementById("btn-register-onsite");
+      if (btn && btn.disabled) return;
       const name = document.getElementById("onsite-name").value.trim();
       const phone = document.getElementById("onsite-phone").value.trim();
       if (!name) return showToast("현장 손님 이름을 입력해 주세요.");
@@ -494,19 +503,29 @@
         .map(([id, q]) => ({ bread_id: parseInt(id), quantity: q }));
       if (items.length === 0) return showToast("최소 1개 이상의 빵을 선택해 주세요.");
 
-      const res = await fetch("/api/waitings", {
-        method: "POST", headers: getHeaders(),
-        body: JSON.stringify({ channel: "ONSITE", customer_name: name, phone_last4: phone, items })
-      });
-      const data = await res.json();
-      if (!res.ok) return showToast(data.error || "등록 실패");
+      if (btn) { btn.disabled = true; btn.textContent = "등록 중..."; }
+      try {
+        const res = await fetch("/api/waitings", {
+          method: "POST", headers: getHeaders(),
+          body: JSON.stringify({ channel: "ONSITE", customer_name: name, phone_last4: phone, items })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          if (res.status === 409) await loadBreads();
+          return showToast(data.error || "등록 실패");
+        }
 
-      onsiteCart = {};
-      document.getElementById("onsite-name").value = "";
-      document.getElementById("onsite-phone").value = "";
-      showToast(`현장 대기 ${data.waiting_number}번 발급 완료!`);
-      await refreshAll();
-      switchPanel("queue");
+        onsiteCart = {};
+        document.getElementById("onsite-name").value = "";
+        document.getElementById("onsite-phone").value = "";
+        showToast(`현장 대기 ${data.waiting_number}번 발급 완료!`);
+        await refreshAll();
+        switchPanel("queue");
+      } catch (e) {
+        showToast("네트워크가 혼잡합니다. 잠시 후 다시 시도해 주세요.");
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = "현장 대기번호 발급"; }
+      }
     }
 
     async function loadWaitings() {
@@ -514,9 +533,15 @@
       if (res.status === 401) return doLogout();
       cachedWaitings = await res.json();
 
+      const calledCnt = cachedWaitings.filter(w => w.status === "CALLED").length;
       document.getElementById("kpi-wait").textContent = `${cachedWaitings.filter(w => w.status === "WAITING").length}명`;
-      document.getElementById("kpi-call").textContent = `${cachedWaitings.filter(w => w.status === "CALLED").length}명`;
+      document.getElementById("kpi-call").textContent = `${calledCnt} / 5명`;
       document.getElementById("kpi-done").textContent = `${cachedWaitings.filter(w => w.status === "COMPLETED").length}명`;
+      const callBtn = document.getElementById("btn-call-next");
+      if (callBtn) {
+        const remainSlots = Math.max(0, 5 - calledCnt);
+        callBtn.textContent = remainSlots > 0 ? `📢 빈자리 ${remainSlots}명 호출 (정원 5명)` : "📢 호출 정원 가득 참 (5/5명)";
+      }
       renderWaitings();
     }
 
@@ -551,6 +576,21 @@
           </tr>`).join("");
     }
 
+    function isAutoCallEnabled() {
+      const el = document.getElementById("auto-call-toggle");
+      return el ? el.checked : true;
+    }
+
+    function saveAutoCallPref() {
+      localStorage.setItem("ssd_auto_call", isAutoCallEnabled() ? "1" : "0");
+    }
+
+    (function initAutoCallPref() {
+      const saved = localStorage.getItem("ssd_auto_call");
+      const el = document.getElementById("auto-call-toggle");
+      if (el && saved !== null) el.checked = (saved === "1");
+    })();
+
     async function callNextBatch(count = 5) {
       const btn = document.getElementById("btn-call-next");
       if (btn) btn.disabled = true;
@@ -572,22 +612,30 @@
 
     async function changeStatus(id, status) {
       const res = await fetch(`/api/admin/waitings/${id}/status`, {
-        method: "PATCH", headers: getHeaders(), body: JSON.stringify({ status })
+        method: "PATCH",
+        headers: getHeaders(),
+        body: JSON.stringify({ status, auto_call_next: isAutoCallEnabled() })
       });
       const data = await res.json();
       if (!res.ok) return showToast(data.error || "상태 변경 실패");
-      showToast(status === "CALLED" ? "손님을 호출했습니다." : "현장 결제 확인 및 수령 완료 처리되었습니다.");
+      let msg = status === "CALLED" ? "손님을 호출했습니다." : "현장 결제 확인 및 수령 완료 처리되었습니다.";
+      if (data.auto_called_number) msg += ` · 다음 ${data.auto_called_number}번 자동 호출!`;
+      showToast(msg);
       refreshAll();
     }
 
     async function cancelWaiting(id, num) {
       if (!confirm(`${num}번 예약을 노쇼/취소 처리하고 빵 재고를 자동 복구하시겠습니까?`)) return;
       const res = await fetch(`/api/admin/waitings/${id}/status`, {
-        method: "PATCH", headers: getHeaders(), body: JSON.stringify({ status: "CANCELLED" })
+        method: "PATCH",
+        headers: getHeaders(),
+        body: JSON.stringify({ status: "CANCELLED", auto_call_next: isAutoCallEnabled() })
       });
       const data = await res.json();
       if (!res.ok) return showToast(data.error || "취소 처리 실패");
-      showToast(`${num}번 취소 완료 · 예약 빵 재고가 자동 복구되었습니다.`);
+      let msg = `${num}번 취소 완료 · 예약 빵 재고가 자동 복구되었습니다.`;
+      if (data.auto_called_number) msg += ` · 다음 ${data.auto_called_number}번 자동 호출!`;
+      showToast(msg);
       refreshAll();
     }
 

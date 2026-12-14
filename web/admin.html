@@ -22,7 +22,6 @@
     * { box-sizing: border-box; }
     body { margin: 0; font-family: 'Pretendard', -apple-system, sans-serif; background: var(--bg); color: var(--text); }
 
-    /* PIN 로그인 화면 */
     #login-screen {
       min-height: 100vh; display: flex; align-items: center; justify-content: center;
       background: radial-gradient(circle at top, #5B3118 0%, #2B1508 100%); padding: 20px;
@@ -34,14 +33,12 @@
     .pin-card h1 { margin: 0 0 6px; font-size: 22px; font-weight: 800; color: var(--brand); }
     .pin-card p { margin: 0 0 22px; font-size: 13px; color: var(--muted); }
     .pin-dots { display: flex; justify-content: center; gap: 14px; margin-bottom: 18px; }
-    .pin-dot {
-      width: 15px; height: 15px; border-radius: 50%; border: 2px solid #D1D5DB; transition: all 0.15s;
-    }
+    .pin-dot { width: 15px; height: 15px; border-radius: 50%; border: 2px solid #D1D5DB; transition: all 0.15s; }
     .pin-dot.filled { background: var(--brand); border-color: var(--brand); transform: scale(1.1); }
     .keypad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 14px; }
     .key-btn {
       padding: 15px 0; border-radius: 14px; border: 1px solid #E5E7EB; background: #F9FAFB;
-      font-size: 20px; font-weight: 700; color: var(--text); cursor: pointer; transition: background 0.12s;
+      font-size: 20px; font-weight: 700; color: var(--text); cursor: pointer;
     }
     .key-btn:active { background: #E5E7EB; }
     .key-btn.fn { font-size: 14px; color: var(--muted); }
@@ -51,7 +48,6 @@
     }
     .login-error { color: var(--red); font-size: 13px; font-weight: 600; min-height: 20px; margin-top: 10px; }
 
-    /* 대시보드 */
     #dashboard-screen { display: none; min-height: 100vh; padding-bottom: 50px; }
     .topbar {
       background: #24160E; color: #FFF; padding: 14px 24px; display: flex;
@@ -67,9 +63,8 @@
     .live-dot { width: 7px; height: 7px; border-radius: 50%; background: #4ADE80; }
     .topbar-right { display: flex; align-items: center; gap: 8px; }
 
-    .wrap { max-width: 1120px; margin: 0 auto; padding: 20px 16px; }
+    .wrap { max-width: 1140px; margin: 0 auto; padding: 20px 16px; }
 
-    /* KPI 카드 */
     .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 20px; }
     @media (max-width: 720px) { .kpi-grid { grid-template-columns: repeat(2, 1fr); } }
     .kpi {
@@ -79,12 +74,11 @@
     .kpi-label { font-size: 13px; font-weight: 600; color: var(--muted); }
     .kpi-val { font-size: 28px; font-weight: 900; margin-top: 6px; }
 
-    /* 네비게이션 탭 */
     .nav-tabs { display: flex; gap: 8px; margin-bottom: 18px; overflow-x: auto; padding-bottom: 4px; }
     .nav-btn {
       padding: 11px 18px; border-radius: 12px; border: 1px solid var(--border);
       background: var(--surface); color: var(--muted); font-size: 14px; font-weight: 700;
-      cursor: pointer; white-space: nowrap; transition: all 0.15s;
+      cursor: pointer; white-space: nowrap;
     }
     .nav-btn.active { background: var(--brand); color: #FFF; border-color: var(--brand); }
 
@@ -100,7 +94,6 @@
     }
     .card-head h3 { margin: 0; font-size: 16px; font-weight: 800; }
 
-    /* 필터 바 */
     .toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 14px; }
     .filter-pill {
       padding: 6px 12px; border-radius: 99px; border: 1px solid var(--border);
@@ -109,18 +102,17 @@
     .filter-pill.active { background: #261C15; color: #FFF; border-color: #261C15; }
     .search-input {
       margin-left: auto; padding: 7px 12px; border: 1px solid var(--border);
-      border-radius: 10px; font-size: 13px; min-width: 190px; outline: none;
+      border-radius: 10px; font-size: 13px; min-width: 210px; outline: none;
     }
 
-    /* 테이블 */
     .table-wrap { overflow-x: auto; }
-    table { width: 100%; border-collapse: collapse; font-size: 14px; min-width: 680px; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; min-width: 740px; }
     th, td { padding: 12px 10px; text-align: center; border-bottom: 1px solid #F0F2F5; }
     th { background: #F9FAFB; color: var(--muted); font-weight: 700; font-size: 12.5px; }
 
     .btn {
-      padding: 7px 12px; border: none; border-radius: 8px; font-size: 12.5px; font-weight: 700;
-      cursor: pointer; color: #FFF; background: var(--brand); transition: opacity 0.15s;
+      padding: 7px 11px; border: none; border-radius: 8px; font-size: 12px; font-weight: 700;
+      cursor: pointer; color: #FFF; background: var(--brand);
     }
     .btn:hover { opacity: 0.9; }
     .btn-blue { background: var(--blue); }
@@ -135,8 +127,13 @@
     .s-WAITING { background: #EEF2FF; color: #3730A3; }
     .s-CALLED { background: #FEF3C7; color: #B45309; }
     .s-COMPLETED { background: #DCFCE7; color: #15803D; }
+    .s-CANCELLED { background: #FEE2E2; color: #B91C1C; }
 
-    /* 현장 등록 POS 그리드 */
+    .onsite-inputs { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+    .onsite-inputs input {
+      padding: 11px 14px; border: 1.5px solid var(--border); border-radius: 10px; font-size: 14px;
+    }
+
     .pos-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; margin: 14px 0; }
     .pos-item {
       border: 1.5px solid var(--border); border-radius: 14px; padding: 12px;
@@ -156,7 +153,6 @@
       background: #FAF6F0; padding: 14px 16px; border-radius: 12px; margin-top: 10px;
     }
 
-    /* 재고 & 정산 차트 */
     .mini-thumb { width: 42px; height: 42px; border-radius: 8px; object-fit: cover; vertical-align: middle; margin-right: 8px; }
     .bar-row { margin-bottom: 12px; }
     .bar-label { display: flex; justify-content: space-between; font-size: 13.5px; font-weight: 700; margin-bottom: 5px; }
@@ -233,20 +229,19 @@
       <!-- 패널 1: 통합 대기열 -->
       <div class="panel active" id="panel-queue">
         <div class="card">
-          <div class="card-head">
-            <h3>모바일 + 현장 통합 대기 목록</h3>
-          </div>
+          <div class="card-head"><h3>모바일 + 현장 통합 대기 목록</h3></div>
           <div class="toolbar">
             <button class="filter-pill active" onclick="setFilter('ALL', this)">전체</button>
             <button class="filter-pill" onclick="setFilter('WAITING', this)">대기 중</button>
             <button class="filter-pill" onclick="setFilter('CALLED', this)">호출 중</button>
             <button class="filter-pill" onclick="setFilter('COMPLETED', this)">수령 완료</button>
-            <input class="search-input" id="queue-search" placeholder="번호 또는 이름 검색..." oninput="renderWaitings()" />
+            <button class="filter-pill" onclick="setFilter('CANCELLED', this)">취소/노쇼</button>
+            <input class="search-input" id="queue-search" placeholder="번호, 이름, 뒷4자리 검색..." oninput="renderWaitings()" />
           </div>
           <div class="table-wrap">
             <table>
               <thead>
-                <tr><th>번호</th><th>경로</th><th>손님</th><th>예약 빵</th><th>금액 / 결제</th><th>등록시각</th><th>상태</th><th>처리</th></tr>
+                <tr><th>번호</th><th>경로</th><th>손님 (뒷4자리)</th><th>예약 빵</th><th>금액 / 결제</th><th>등록시각</th><th>상태</th><th>처리</th></tr>
               </thead>
               <tbody id="admin-waitings"></tbody>
             </table>
@@ -257,9 +252,11 @@
       <!-- 패널 2: 현장 손님 등록 -->
       <div class="panel" id="panel-onsite">
         <div class="card">
-          <div class="card-head"><h3>현장 줄서기 손님 대기 등록</h3></div>
-          <input type="text" id="onsite-name" placeholder="현장 손님 이름(또는 호칭) 입력"
-                 style="width:100%; max-width:360px; padding:11px 14px; border:1.5px solid var(--border); border-radius:10px; font-size:14px;" />
+          <div class="card-head"><h3>현장 줄서기 손님 대기 등록 (메뉴당 최대 5개)</h3></div>
+          <div class="onsite-inputs">
+            <input type="text" id="onsite-name" placeholder="현장 손님 이름 (필수)" style="flex:1; min-width:180px; max-width:260px;" />
+            <input type="tel" id="onsite-phone" maxlength="4" inputmode="numeric" placeholder="전화번호 뒷 4자리 (선택)" style="width:200px;" />
+          </div>
           <div class="pos-grid" id="onsite-breads"></div>
           <div class="pos-footer">
             <div>
@@ -311,7 +308,7 @@
     let currentFilter = "ALL";
     let autoTimer = null;
 
-    const STATUS_MAP = { WAITING: "대기", CALLED: "호출", COMPLETED: "수령 완료" };
+    const STATUS_MAP = { WAITING: "대기", CALLED: "호출", COMPLETED: "수령 완료", CANCELLED: "취소/노쇼" };
     const PAY_MAP = { UNPAID_RESERVED: "현장결제 예정", PAID_ONSITE: "현장결제 완료" };
 
     function esc(str) {
@@ -323,10 +320,9 @@
       el.textContent = msg;
       el.classList.add("show");
       clearTimeout(el._t);
-      el._t = setTimeout(() => el.classList.remove("show"), 2500);
+      el._t = setTimeout(() => el.classList.remove("show"), 2600);
     }
 
-    /* PIN 키패드 및 키보드 지원 */
     function updatePinDots() {
       const dots = document.querySelectorAll("#pin-dots .pin-dot");
       dots.forEach((d, idx) => d.classList.toggle("filled", idx < pinBuffer.length));
@@ -405,7 +401,6 @@
       const totalStock = cachedBreads.reduce((acc, b) => acc + b.remaining_qty, 0);
       document.getElementById("kpi-stock").textContent = `${totalStock}개`;
 
-      // 사용자가 직접 수량 입력 중이면 재고 테이블만 건너뛰어 입력 방해 방지
       const activeEl = document.activeElement;
       if (!activeEl || !activeEl.id.startsWith("add-")) {
         document.getElementById("admin-breads").innerHTML = cachedBreads.map(b => `
@@ -435,7 +430,8 @@
     function renderOnsiteGrid() {
       let total = 0;
       document.getElementById("onsite-breads").innerHTML = cachedBreads.map(b => {
-        const q = Math.min(onsiteCart[b.id] || 0, b.remaining_qty);
+        const maxQty = Math.min(b.remaining_qty, b.max_per_order || 5);
+        const q = Math.min(onsiteCart[b.id] || 0, maxQty);
         onsiteCart[b.id] = q;
         total += q * b.price;
         return `
@@ -454,7 +450,7 @@
               <div class="pos-stepper">
                 <button onclick="changeOnsite(${b.id}, -1)" ${b.is_sold_out || q <= 0 ? "disabled" : ""}>−</button>
                 <span style="min-width:20px; text-align:center; font-weight:800;">${q}</span>
-                <button onclick="changeOnsite(${b.id}, 1)" ${b.is_sold_out || q >= b.remaining_qty ? "disabled" : ""}>+</button>
+                <button onclick="changeOnsite(${b.id}, 1)" ${b.is_sold_out || q >= maxQty ? "disabled" : ""}>+</button>
               </div>
             </div>
           </div>`;
@@ -465,8 +461,9 @@
     function changeOnsite(id, delta) {
       const b = cachedBreads.find(x => x.id === id);
       if (!b) return;
+      const maxQty = Math.min(b.remaining_qty, b.max_per_order || 5);
       const next = (onsiteCart[id] || 0) + delta;
-      if (next < 0 || next > b.remaining_qty) return;
+      if (next < 0 || next > maxQty) return;
       onsiteCart[id] = next;
       renderOnsiteGrid();
     }
@@ -484,7 +481,10 @@
 
     async function registerOnsite() {
       const name = document.getElementById("onsite-name").value.trim();
+      const phone = document.getElementById("onsite-phone").value.trim();
       if (!name) return showToast("현장 손님 이름을 입력해 주세요.");
+      if (phone && !/^\d{4}$/.test(phone)) return showToast("전화번호 뒷 4자리는 숫자 4자리여야 합니다.");
+
       const items = Object.entries(onsiteCart)
         .filter(([_, q]) => q > 0)
         .map(([id, q]) => ({ bread_id: parseInt(id), quantity: q }));
@@ -492,13 +492,14 @@
 
       const res = await fetch("/api/waitings", {
         method: "POST", headers: getHeaders(),
-        body: JSON.stringify({ channel: "ONSITE", customer_name: name, items })
+        body: JSON.stringify({ channel: "ONSITE", customer_name: name, phone_last4: phone, items })
       });
       const data = await res.json();
       if (!res.ok) return showToast(data.error || "등록 실패");
 
       onsiteCart = {};
       document.getElementById("onsite-name").value = "";
+      document.getElementById("onsite-phone").value = "";
       showToast(`현장 대기 ${data.waiting_number}번 발급 완료!`);
       await refreshAll();
       switchPanel("queue");
@@ -519,7 +520,9 @@
       const q = (document.getElementById("queue-search").value || "").trim().toLowerCase();
       const filtered = cachedWaitings.filter(w => {
         if (currentFilter !== "ALL" && w.status !== currentFilter) return false;
-        if (q && !String(w.waiting_number).includes(q) && !w.customer_name.toLowerCase().includes(q)) return false;
+        if (q && !String(w.waiting_number).includes(q)
+              && !w.customer_name.toLowerCase().includes(q)
+              && !(w.phone_last4 || "").includes(q)) return false;
         return true;
       });
 
@@ -529,14 +532,17 @@
           <tr>
             <td><strong style="font-size:15px;">${w.waiting_number}번</strong></td>
             <td><span class="badge b-${w.channel}">${w.channel === "MOBILE" ? "모바일" : "현장"}</span></td>
-            <td style="font-weight:700;">${esc(w.customer_name)}</td>
+            <td style="font-weight:700;">${esc(w.customer_name)} <span style="color:var(--muted); font-weight:500;">(${esc(w.phone_last4)})</span></td>
             <td style="text-align:left;">${w.items.map(i => `${esc(i.name)} × ${i.quantity}`).join("<br/>")}</td>
-            <td><strong>${w.total_price.toLocaleString()}원</strong><br/><span style="font-size:11.5px; color:var(--muted);">${PAY_MAP[w.payment_status] || ""}</span></td>
+            <td><strong>${w.total_price.toLocaleString()}원</strong><br/><span style="font-size:11.5px; color:var(--muted);">${w.status === "CANCELLED" ? "취소됨" : (PAY_MAP[w.payment_status] || "")}</span></td>
             <td style="color:var(--muted); font-size:12.5px;">${esc(w.created_at)}</td>
             <td><span class="badge s-${w.status}">${STATUS_MAP[w.status]}</span></td>
             <td>
               ${w.status === "WAITING" ? `<button class="btn btn-blue" onclick="changeStatus(${w.id},'CALLED')">호출</button>` : ""}
-              ${w.status !== "COMPLETED" ? `<button class="btn btn-green" style="margin-left:4px;" onclick="changeStatus(${w.id},'COMPLETED')">결제·완료</button>` : `<span style="color:var(--muted); font-size:12.5px;">완료됨</span>`}
+              ${(w.status === "WAITING" || w.status === "CALLED") ? `
+                <button class="btn btn-green" style="margin-left:3px;" onclick="changeStatus(${w.id},'COMPLETED')">결제·완료</button>
+                <button class="btn btn-red" style="margin-left:3px;" onclick="cancelWaiting(${w.id}, ${w.waiting_number})">취소·복구</button>
+              ` : `<span style="color:var(--muted); font-size:12.5px;">처리됨</span>`}
             </td>
           </tr>`).join("");
     }
@@ -545,9 +551,21 @@
       const res = await fetch(`/api/admin/waitings/${id}/status`, {
         method: "PATCH", headers: getHeaders(), body: JSON.stringify({ status })
       });
-      if (!res.ok) return showToast("상태 변경 실패");
+      const data = await res.json();
+      if (!res.ok) return showToast(data.error || "상태 변경 실패");
       showToast(status === "CALLED" ? "손님을 호출했습니다." : "현장 결제 확인 및 수령 완료 처리되었습니다.");
-      loadWaitings();
+      refreshAll();
+    }
+
+    async function cancelWaiting(id, num) {
+      if (!confirm(`${num}번 예약을 노쇼/취소 처리하고 빵 재고를 자동 복구하시겠습니까?`)) return;
+      const res = await fetch(`/api/admin/waitings/${id}/status`, {
+        method: "PATCH", headers: getHeaders(), body: JSON.stringify({ status: "CANCELLED" })
+      });
+      const data = await res.json();
+      if (!res.ok) return showToast(data.error || "취소 처리 실패");
+      showToast(`${num}번 취소 완료 · 예약 빵 재고가 자동 복구되었습니다.`);
+      refreshAll();
     }
 
     async function loadSummary() {
@@ -555,16 +573,17 @@
       if (!res.ok) return;
       const data = await res.json();
 
+      const validList = data.waiting_summary.filter(w => w.status !== "CANCELLED");
       const maxQty = Math.max(1, ...data.bread_summary.map(b => Number(b.total_reserved)));
-      const totalRev = data.waiting_summary.reduce((s, w) => s + w.total_price, 0);
-      const mobileCnt = data.waiting_summary.filter(w => w.channel === "MOBILE").length;
-      const onsiteCnt = data.waiting_summary.filter(w => w.channel === "ONSITE").length;
+      const totalRev = validList.reduce((s, w) => s + w.total_price, 0);
+      const mobileCnt = validList.filter(w => w.channel === "MOBILE").length;
+      const onsiteCnt = validList.filter(w => w.channel === "ONSITE").length;
 
       const bars = data.bread_summary.map(b => {
         const pct = Math.round((Number(b.total_reserved) / maxQty) * 100);
         return `
           <div class="bar-row">
-            <div class="bar-label"><span>${esc(b.name)}</span><span>${b.total_reserved}개 예약</span></div>
+            <div class="bar-label"><span>${esc(b.name)}</span><span>${b.total_reserved}개 예약 (취소 제외)</span></div>
             <div class="bar-track"><div class="bar-fill" style="width:${pct}%"></div></div>
           </div>`;
       }).join("");
@@ -573,23 +592,23 @@
         <tr>
           <td><strong>${w.waiting_number}번</strong></td>
           <td><span class="badge b-${w.channel}">${w.channel === "MOBILE" ? "모바일" : "현장"}</span></td>
-          <td>${esc(w.customer_name)}</td>
-          <td>${w.total_price.toLocaleString()}원 (${PAY_MAP[w.payment_status] || ""})</td>
+          <td>${esc(w.customer_name)} (${esc(w.phone_last4)})</td>
+          <td>${w.total_price.toLocaleString()}원 (${w.status === "CANCELLED" ? "취소됨" : (PAY_MAP[w.payment_status] || "")})</td>
           <td><span class="badge s-${w.status}">${STATUS_MAP[w.status]}</span></td>
         </tr>`).join("");
 
       document.getElementById("summary-area").innerHTML = `
         <div class="kpi-grid" style="grid-template-columns:repeat(3,1fr); margin-bottom:20px;">
-          <div class="kpi"><div class="kpi-label">당일 총 예약 건수</div><div class="kpi-val">${data.waiting_summary.length}건</div></div>
+          <div class="kpi"><div class="kpi-label">유효 예약 건수 (취소 제외)</div><div class="kpi-val">${validList.length}건</div></div>
           <div class="kpi"><div class="kpi-label">모바일 / 현장 비율</div><div class="kpi-val" style="font-size:20px;">모바일 ${mobileCnt} · 현장 ${onsiteCnt}</div></div>
-          <div class="kpi"><div class="kpi-label">총 예약 금액</div><div class="kpi-val" style="color:var(--brand);">${totalRev.toLocaleString()}원</div></div>
+          <div class="kpi"><div class="kpi-label">유효 예약 금액 합계</div><div class="kpi-val" style="color:var(--brand);">${totalRev.toLocaleString()}원</div></div>
         </div>
         <h4 style="margin:0 0 12px;">빵별 당일 예약 합계</h4>
         <div style="margin-bottom:24px;">${bars}</div>
         <h4 style="margin:0 0 10px;">당일 대기 번호별 최종 상태</h4>
         <div class="table-wrap">
           <table>
-            <thead><tr><th>번호</th><th>경로</th><th>손님</th><th>결제 금액 / 상태</th><th>최종 상태</th></tr></thead>
+            <thead><tr><th>번호</th><th>경로</th><th>손님 (뒷4자리)</th><th>결제 금액 / 상태</th><th>최종 상태</th></tr></thead>
             <tbody>${rows || '<tr><td colspan="5" style="padding:24px; color:var(--muted);">당일 내역이 없습니다.</td></tr>'}</tbody>
           </table>
         </div>`;

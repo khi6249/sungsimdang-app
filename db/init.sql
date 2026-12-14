@@ -10,15 +10,24 @@ CREATE TABLE IF NOT EXISTS breads (
     remaining_qty INT NOT NULL DEFAULT 0
 );
 
+-- 날짜별 대기번호 순번 관리 테이블 (동시 발급 중복 방지용)
+CREATE TABLE IF NOT EXISTS daily_counters (
+    service_date DATE PRIMARY KEY,
+    last_number INT NOT NULL DEFAULT 0
+);
+
 CREATE TABLE IF NOT EXISTS waitings (
     id INT AUTO_INCREMENT PRIMARY KEY,
+    service_date DATE NOT NULL,
     waiting_number INT NOT NULL,
     channel ENUM('MOBILE', 'ONSITE') NOT NULL,
     customer_name VARCHAR(50) NOT NULL,
+    phone_last4 VARCHAR(4) NOT NULL DEFAULT '0000',
     total_price INT NOT NULL DEFAULT 0,
     payment_status ENUM('UNPAID_RESERVED', 'PAID_ONSITE') NOT NULL DEFAULT 'UNPAID_RESERVED',
-    status ENUM('WAITING', 'CALLED', 'COMPLETED') NOT NULL DEFAULT 'WAITING',
-    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+    status ENUM('WAITING', 'CALLED', 'COMPLETED', 'CANCELLED') NOT NULL DEFAULT 'WAITING',
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_date_waiting_num (service_date, waiting_number)
 );
 
 CREATE TABLE IF NOT EXISTS reservation_items (
@@ -30,7 +39,7 @@ CREATE TABLE IF NOT EXISTS reservation_items (
     FOREIGN KEY (bread_id) REFERENCES breads(id)
 );
 
--- 초기 빵 4종 (추후 S3 URL로 교체)
+-- 초기 빵 4종 (S3 객체 URL 반영)
 INSERT INTO breads (name, price, image_url, remaining_qty) VALUES
 ('튀김소보로', 1700, 'https://ssd-bread-kim.s3.ap-southeast-2.amazonaws.com/%ED%8A%80%EA%B9%80%EC%86%8C%EB%B3%B4%EB%A1%9C.jpg', 20),
 ('판타롱부추빵', 2000, 'https://ssd-bread-kim.s3.ap-southeast-2.amazonaws.com/%ED%8C%90%ED%83%80%EB%A1%B1%EB%B6%80%EC%B6%94%EB%B9%B5.jpg', 15),

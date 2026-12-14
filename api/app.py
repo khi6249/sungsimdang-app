@@ -132,9 +132,10 @@ def create_waiting():
     finally:
         conn.close()
 
-# 4. 손님: 대기번호로 현재 상태 및 내 앞 대기 인원 조회
+# 4. 손님: 대기번호로 현재 상태 및 내 앞 대기 인원 조회 (이름 일치 시에만 상세 내역 반환)
 @app.route("/api/waitings/<int:waiting_number>", methods=["GET"])
 def get_waiting_status(waiting_number):
+    input_name = (request.args.get("name") or "").strip()
     conn = get_db()
     try:
         with conn.cursor() as cur:
@@ -157,24 +158,33 @@ def get_waiting_status(waiting_number):
                 )
                 ahead_count = cur.fetchone()["cnt"]
 
-            cur.execute(
-                """SELECT b.name, ri.quantity, b.price
-                   FROM reservation_items ri JOIN breads b ON ri.bread_id = b.id
-                   WHERE ri.waiting_id = %s""",
-                (w["id"],)
-            )
-            items = cur.fetchall()
+            is_verified = bool(input_name and input_name == w["customer_name"])
+            name_mismatch = bool(input_name and input_name != w["customer_name"])
 
-        return jsonify({
-            "waiting_number": w["waiting_number"],
-            "channel": w["channel"],
-            "customer_name": w["customer_name"],
-            "status": w["status"],
-            "payment_status": w["payment_status"],
-            "total_price": w["total_price"],
-            "ahead_count": ahead_count,
-            "items": items
-        })
+            result = {
+                "waiting_number": w["waiting_number"],
+                "status": w["status"],
+                "ahead_count": ahead_count,
+                "is_verified": is_verified,
+                "name_mismatch": name_mismatch
+            }
+
+            if is_verified:
+                cur.execute(
+                    """SELECT b.name, ri.quantity, b.price
+                       FROM reservation_items ri JOIN breads b ON ri.bread_id = b.id
+                       WHERE ri.waiting_id = %s""",
+                    (w["id"],)
+                )
+                result.update({
+                    "channel": w["channel"],
+                    "customer_name": w["customer_name"],
+                    "payment_status": w["payment_status"],
+                    "total_price": w["total_price"],
+                    "items": cur.fetchall()
+                })
+
+        return jsonify(result)
     finally:
         conn.close()
 

@@ -148,7 +148,8 @@
     <div class="section" id="sec-status">
       <div class="card">
         <div class="card-title">대기 번호로 실시간 상태 확인</div>
-        <input type="number" id="search-num" placeholder="발급받은 대기 번호를 입력하세요" />
+        <input type="number" id="search-num" placeholder="발급받은 대기 번호를 입력하세요 (필수)" />
+        <input type="text" id="search-name" placeholder="예약자 이름 입력 (선택 - 본인 상세 내역 확인용)" />
         <button class="btn-primary" onclick="checkStatus()">실시간 상태 조회</button>
         <div id="status-result"></div>
       </div>
@@ -240,6 +241,7 @@
       document.getElementById("customer-name").value = "";
       document.getElementById("pay-agree").checked = false;
       document.getElementById("search-num").value = data.waiting_number;
+      document.getElementById("search-name").value = name;
       await loadBreads();
       switchTab("status");
       checkStatus();
@@ -247,26 +249,44 @@
 
     async function checkStatus() {
       const num = document.getElementById("search-num").value;
+      const name = document.getElementById("search-name").value.trim();
       if (!num) return;
-      const res = await fetch(`/api/waitings/${num}`);
+
+      const query = name ? `?name=${encodeURIComponent(name)}` : "";
+      const res = await fetch(`/api/waitings/${num}${query}`);
       const data = await res.json();
       if (!res.ok) {
         document.getElementById("status-result").innerHTML =
           `<p style="color:#c62828; text-align:center; margin-top:14px;">${data.error}</p>`;
         return;
       }
-      const itemStr = data.items.map(i => `${i.name} × ${i.quantity}`).join("<br/>");
+
+      let detailHtml = "";
+      if (data.is_verified) {
+        const itemStr = data.items.map(i => `${i.name} × ${i.quantity}`).join("<br/>");
+        detailHtml = `
+          <div class="ticket-detail">
+            <div><strong>예약자:</strong> ${data.customer_name}</div>
+            <div><strong>결제 상태:</strong> ${PAY_TEXT[data.payment_status] || data.payment_status} (${data.total_price.toLocaleString()}원)</div>
+            <div style="margin-top:6px;"><strong>예약 빵 목록:</strong><br/>${itemStr}</div>
+          </div>`;
+      } else {
+        const noticeMsg = data.name_mismatch
+          ? "입력하신 이름이 예약자 정보와 일치하지 않아 상세 내역이 숨겨졌습니다."
+          : "개인정보 보호를 위해 예약자 이름을 함께 입력하면 예약 빵과 금액을 확인할 수 있습니다.";
+        detailHtml = `
+          <div class="ticket-detail" style="color:#666; font-size:13px; text-align:center;">
+            🔒 ${noticeMsg}
+          </div>`;
+      }
+
       document.getElementById("status-result").innerHTML = `
         <div class="ticket">
           <div style="font-size:13px; color:#888;">나의 대기 번호</div>
           <div class="ticket-num">${data.waiting_number}번</div>
           <div class="status-pill pill-${data.status}">${STATUS_TEXT[data.status]}</div>
           ${data.status === "WAITING" ? `<div style="font-size:16px; margin-bottom:12px;">내 앞 대기 인원: <strong>${data.ahead_count}명</strong></div>` : ""}
-          <div class="ticket-detail">
-            <div><strong>예약자:</strong> ${data.customer_name}</div>
-            <div><strong>결제 상태:</strong> ${PAY_TEXT[data.payment_status] || data.payment_status} (${data.total_price.toLocaleString()}원)</div>
-            <div style="margin-top:6px;"><strong>예약 빵 목록:</strong><br/>${itemStr}</div>
-          </div>
+          ${detailHtml}
         </div>`;
     }
 

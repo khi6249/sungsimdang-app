@@ -5,84 +5,228 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>성심당 모바일 대기·픽업</title>
   <style>
-    body { font-family: sans-serif; max-width: 480px; margin: 0 auto; padding: 16px; background: #faf7f2; color: #333; }
-    h1 { text-align: center; color: #7a421d; margin-bottom: 8px; }
-    .card { background: #fff; border-radius: 10px; padding: 14px; margin-bottom: 14px; box-shadow: 0 2px 6px rgba(0,0,0,0.08); }
-    .bread-item { display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #eee; padding: 10px 0; }
-    .bread-item img { width: 56px; height: 56px; border-radius: 8px; object-fit: cover; margin-right: 10px; }
+    * { box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      max-width: 480px; margin: 0 auto; padding: 0 0 40px 0;
+      background: #f8f4ee; color: #2c2420;
+    }
+    header {
+      background: #6b3a1e; color: #fff; padding: 18px 16px; text-align: center;
+      position: sticky; top: 0; z-index: 10; box-shadow: 0 2px 8px rgba(0,0,0,0.12);
+    }
+    header h1 { margin: 0; font-size: 20px; letter-spacing: -0.5px; }
+    header p { margin: 4px 0 0; font-size: 12px; opacity: 0.85; }
+
+    .tabs { display: flex; background: #fff; border-bottom: 1px solid #e5ddd3; }
+    .tab-btn {
+      flex: 1; padding: 14px; border: none; background: none; font-size: 15px;
+      font-weight: 600; color: #8c7b70; cursor: pointer; border-bottom: 3px solid transparent;
+    }
+    .tab-btn.active { color: #6b3a1e; border-bottom-color: #6b3a1e; }
+
+    .container { padding: 16px; }
+    .section { display: none; }
+    .section.active { display: block; }
+
+    .card {
+      background: #fff; border-radius: 14px; padding: 16px; margin-bottom: 14px;
+      box-shadow: 0 2px 10px rgba(44, 36, 32, 0.06);
+    }
+    .card-title { margin: 0 0 12px; font-size: 16px; font-weight: 700; color: #4a2815; }
+
+    .bread-item {
+      display: flex; align-items: center; gap: 12px; padding: 12px 0;
+      border-bottom: 1px solid #f0ebe4;
+    }
+    .bread-item:last-child { border-bottom: none; }
+    .bread-item.sold-out-item { opacity: 0.55; }
+    .bread-item img {
+      width: 68px; height: 68px; border-radius: 10px; object-fit: cover;
+      background: #eee; flex-shrink: 0;
+    }
     .bread-info { flex: 1; }
-    .sold-out { color: #d93025; font-weight: bold; }
-    .btn { width: 100%; padding: 12px; border: none; border-radius: 8px; background: #7a421d; color: #fff; font-size: 16px; cursor: pointer; margin-top: 8px; }
-    .btn:disabled { background: #ccc; }
-    input[type="text"], input[type="number"] { width: 100%; padding: 10px; box-sizing: border-box; margin: 6px 0; border: 1px solid #ccc; border-radius: 6px; }
-    .qty-input { width: 60px !important; text-align: center; }
-    .status-box { background: #fff8e6; border: 1px solid #f0c36d; padding: 12px; border-radius: 8px; margin-top: 10px; }
+    .bread-name { font-weight: 700; font-size: 15px; margin-bottom: 4px; }
+    .bread-price { font-size: 13px; color: #666; margin-bottom: 4px; }
+    .stock-badge {
+      display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 8px;
+      border-radius: 99px; background: #eef6ee; color: #1e7e34;
+    }
+    .stock-badge.low { background: #fff4e5; color: #b76e00; }
+    .stock-badge.out { background: #fdecea; color: #c62828; }
+
+    .stepper { display: flex; align-items: center; gap: 8px; }
+    .stepper button {
+      width: 32px; height: 32px; border-radius: 8px; border: 1px solid #d9cfc4;
+      background: #fff; font-size: 18px; font-weight: bold; color: #4a2815; cursor: pointer;
+    }
+    .stepper button:disabled { background: #f3f0ec; color: #bbb; cursor: not-allowed; }
+    .stepper span { min-width: 22px; text-align: center; font-weight: 700; font-size: 15px; }
+
+    input[type="text"], input[type="number"] {
+      width: 100%; padding: 12px; border: 1px solid #d9cfc4; border-radius: 10px;
+      font-size: 15px; margin-bottom: 10px; outline: none;
+    }
+    input:focus { border-color: #6b3a1e; }
+
+    .pay-box {
+      background: #fcf9f5; border: 1px solid #ebe2d7; border-radius: 10px;
+      padding: 12px; margin: 10px 0 14px; font-size: 13px; line-height: 1.5;
+    }
+    .pay-total {
+      display: flex; justify-content: space-between; font-size: 16px; font-weight: 700;
+      margin-bottom: 8px; color: #6b3a1e;
+    }
+
+    .btn-primary {
+      width: 100%; padding: 14px; border: none; border-radius: 10px;
+      background: #6b3a1e; color: #fff; font-size: 16px; font-weight: 700; cursor: pointer;
+    }
+    .btn-primary:hover { background: #562e17; }
+    .btn-sub {
+      width: 100%; padding: 12px; border: 1px solid #6b3a1e; border-radius: 10px;
+      background: #fff; color: #6b3a1e; font-size: 15px; font-weight: 700; cursor: pointer;
+    }
+
+    .ticket {
+      border: 2px dashed #c9a882; background: #fffdf9; border-radius: 14px;
+      padding: 20px 16px; text-align: center; margin-top: 12px;
+    }
+    .ticket-num { font-size: 42px; font-weight: 800; color: #6b3a1e; margin: 6px 0; }
+    .status-pill {
+      display: inline-block; padding: 6px 14px; border-radius: 99px;
+      font-weight: 700; font-size: 14px; margin: 8px 0 14px;
+    }
+    .pill-WAITING { background: #e8f0fe; color: #1967d2; }
+    .pill-CALLED { background: #fef7e0; color: #b06000; animation: pulse 1.2s infinite; }
+    .pill-COMPLETED { background: #e6f4ea; color: #137333; }
+    @keyframes pulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.04); } }
+
+    .ticket-detail {
+      text-align: left; border-top: 1px solid #eee4d8; padding-top: 12px;
+      font-size: 14px; line-height: 1.7;
+    }
   </style>
 </head>
 <body>
-  <h1>🥖 성심당 대기·픽업</h1>
+  <header>
+    <h1>🥖 성심당 대기·픽업</h1>
+    <p>원하는 빵을 미리 예약하고 차례에 맞춰 픽업하세요</p>
+  </header>
 
-  <div class="card">
-    <h3>1. 이번 회차 빵 선택 및 예약</h3>
-    <div id="bread-list">불러오는 중...</div>
-    <input type="text" id="customer-name" placeholder="손님 이름(닉네임) 입력" />
-    <label style="display:block; margin: 8px 0; font-size: 14px;">
-      <input type="checkbox" id="pay-agree" /> [결제 안내] 매장 수령 시 현장 결제에 동의합니다. (예정 금액: <strong id="total-price">0</strong>원)
-    </label>
-    <button class="btn" onclick="submitReservation()">대기 번호 발급 및 예약</button>
-    <div id="reserve-result"></div>
+  <div class="tabs">
+    <button class="tab-btn active" id="tab-btn-reserve" onclick="switchTab('reserve')">빵 예약하기</button>
+    <button class="tab-btn" id="tab-btn-status" onclick="switchTab('status')">내 대기 조회</button>
   </div>
 
-  <div class="card">
-    <h3>2. 내 대기 상태 조회</h3>
-    <input type="number" id="search-num" placeholder="발급받은 대기 번호 입력" />
-    <button class="btn" style="background:#444;" onclick="checkStatus()">상태 조회</button>
-    <div id="status-result"></div>
+  <div class="container">
+    <!-- 탭 1: 빵 예약 -->
+    <div class="section active" id="sec-reserve">
+      <div class="card">
+        <div class="card-title">이번 회차 남은 빵</div>
+        <div id="bread-list">불러오는 중...</div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">예약자 정보 및 현장 결제 안내</div>
+        <input type="text" id="customer-name" placeholder="손님 이름 또는 닉네임을 입력하세요" />
+        <div class="pay-box">
+          <div class="pay-total">
+            <span>현장 결제 예정 금액</span>
+            <span><span id="total-price">0</span>원</span>
+          </div>
+          <label style="display:flex; align-items:center; gap:8px; cursor:pointer;">
+            <input type="checkbox" id="pay-agree" />
+            <span>매장 수령 시 현장 결제 진행에 동의합니다.</span>
+          </label>
+        </div>
+        <button class="btn-primary" onclick="submitReservation()">대기 번호 발급 및 예약</button>
+      </div>
+    </div>
+
+    <!-- 탭 2: 내 대기 조회 -->
+    <div class="section" id="sec-status">
+      <div class="card">
+        <div class="card-title">대기 번호로 실시간 상태 확인</div>
+        <input type="number" id="search-num" placeholder="발급받은 대기 번호를 입력하세요" />
+        <button class="btn-primary" onclick="checkStatus()">실시간 상태 조회</button>
+        <div id="status-result"></div>
+      </div>
+    </div>
   </div>
 
   <script>
     let breads = [];
-    const STATUS_MAP = { WAITING: "대기 중", CALLED: "호출됨 (매장으로 오세요!)", COMPLETED: "수령 완료" };
+    let cart = {};
+    const STATUS_TEXT = {
+      WAITING: "대기 중",
+      CALLED: "호출됨! 매장으로 와주세요",
+      COMPLETED: "수령 완료"
+    };
+    const PAY_TEXT = {
+      UNPAID_RESERVED: "현장 결제 예정",
+      PAID_ONSITE: "현장 결제 완료"
+    };
+
+    function switchTab(tab) {
+      document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+      document.querySelectorAll(".section").forEach(s => s.classList.remove("active"));
+      document.getElementById(`tab-btn-${tab}`).classList.add("active");
+      document.getElementById(`sec-${tab}`).classList.add("active");
+    }
 
     async function loadBreads() {
       const res = await fetch("/api/breads");
       breads = await res.json();
       const list = document.getElementById("bread-list");
-      list.innerHTML = breads.map(b => `
-        <div class="bread-item">
-          <img src="${b.image_url}" alt="${b.name}" />
-          <div class="bread-info">
-            <div><strong>${b.name}</strong> (${b.price.toLocaleString()}원)</div>
-            <div>${b.is_sold_out ? '<span class="sold-out">품절</span>' : `남은 수량: <strong>${b.remaining_qty}개</strong>`}</div>
-          </div>
-          <input type="number" class="qty-input" id="qty-${b.id}" min="0" max="${b.remaining_qty}" value="0"
-            ${b.is_sold_out ? "disabled" : ""} onchange="calcTotal()" />
-        </div>
-      `).join("");
+      list.innerHTML = breads.map(b => {
+        const currentQty = Math.min(cart[b.id] || 0, b.remaining_qty);
+        cart[b.id] = currentQty;
+        const badgeClass = b.is_sold_out ? "out" : (b.remaining_qty <= 5 ? "low" : "");
+        const badgeText = b.is_sold_out ? "품절" : `남은 수량 ${b.remaining_qty}개`;
+        return `
+          <div class="bread-item ${b.is_sold_out ? "sold-out-item" : ""}">
+            <img src="${b.image_url}" alt="${b.name}" />
+            <div class="bread-info">
+              <div class="bread-name">${b.name}</div>
+              <div class="bread-price">${b.price.toLocaleString()}원</div>
+              <span class="stock-badge ${badgeClass}">${badgeText}</span>
+            </div>
+            <div class="stepper">
+              <button onclick="changeQty(${b.id}, -1)" ${b.is_sold_out || currentQty <= 0 ? "disabled" : ""}>-</button>
+              <span id="qty-${b.id}">${currentQty}</span>
+              <button onclick="changeQty(${b.id}, 1)" ${b.is_sold_out || currentQty >= b.remaining_qty ? "disabled" : ""}>+</button>
+            </div>
+          </div>`;
+      }).join("");
       calcTotal();
+    }
+
+    function changeQty(id, delta) {
+      const bread = breads.find(b => b.id === id);
+      if (!bread) return;
+      const next = (cart[id] || 0) + delta;
+      if (next < 0 || next > bread.remaining_qty) return;
+      cart[id] = next;
+      loadBreads();
     }
 
     function calcTotal() {
       let total = 0;
-      breads.forEach(b => {
-        const el = document.getElementById(`qty-${b.id}`);
-        if (el) total += (parseInt(el.value || 0) * b.price);
-      });
+      breads.forEach(b => { total += (cart[b.id] || 0) * b.price; });
       document.getElementById("total-price").innerText = total.toLocaleString();
     }
 
     async function submitReservation() {
       const name = document.getElementById("customer-name").value.trim();
       const agree = document.getElementById("pay-agree").checked;
-      if (!name) return alert("이름을 입력해 주세요.");
+      if (!name) return alert("손님 이름을 입력해 주세요.");
       if (!agree) return alert("현장 결제 안내에 동의해 주세요.");
 
-      const items = breads.map(b => ({
-        bread_id: b.id,
-        quantity: parseInt(document.getElementById(`qty-${b.id}`).value || 0)
-      })).filter(i => i.quantity > 0);
-
-      if (items.length === 0) return alert("빵을 1개 이상 선택해 주세요.");
+      const items = Object.entries(cart)
+        .filter(([_, q]) => q > 0)
+        .map(([id, q]) => ({ bread_id: parseInt(id), quantity: q }));
+      if (items.length === 0) return alert("최소 1개 이상의 빵을 선택해 주세요.");
 
       const res = await fetch("/api/waitings", {
         method: "POST",
@@ -90,15 +234,14 @@
         body: JSON.stringify({ channel: "MOBILE", customer_name: name, items })
       });
       const data = await res.json();
-      if (!res.ok) return alert(data.error || "예약 실패");
+      if (!res.ok) return alert(data.error || "예약에 실패했습니다.");
 
-      document.getElementById("reserve-result").innerHTML = `
-        <div class="status-box">
-          <strong>대기 번호: ${data.waiting_number}번</strong><br/>
-          현장 결제 예정 금액: ${data.total_price.toLocaleString()}원
-        </div>`;
+      cart = {};
+      document.getElementById("customer-name").value = "";
+      document.getElementById("pay-agree").checked = false;
       document.getElementById("search-num").value = data.waiting_number;
-      loadBreads();
+      await loadBreads();
+      switchTab("status");
       checkStatus();
     }
 
@@ -108,21 +251,32 @@
       const res = await fetch(`/api/waitings/${num}`);
       const data = await res.json();
       if (!res.ok) {
-        document.getElementById("status-result").innerHTML = `<p class="sold-out">${data.error}</p>`;
+        document.getElementById("status-result").innerHTML =
+          `<p style="color:#c62828; text-align:center; margin-top:14px;">${data.error}</p>`;
         return;
       }
-      const itemStr = data.items.map(i => `${i.name} ${i.quantity}개`).join(", ");
+      const itemStr = data.items.map(i => `${i.name} × ${i.quantity}`).join("<br/>");
       document.getElementById("status-result").innerHTML = `
-        <div class="status-box">
-          <div><strong>대기 번호 ${data.waiting_number}번 (${data.customer_name})</strong></div>
-          <div>현재 상태: <strong>${STATUS_MAP[data.status]}</strong></div>
-          <div>내 앞 대기 인원: <strong>${data.ahead_count}명</strong></div>
-          <div>예약 내역: ${itemStr} (${data.total_price.toLocaleString()}원)</div>
+        <div class="ticket">
+          <div style="font-size:13px; color:#888;">나의 대기 번호</div>
+          <div class="ticket-num">${data.waiting_number}번</div>
+          <div class="status-pill pill-${data.status}">${STATUS_TEXT[data.status]}</div>
+          ${data.status === "WAITING" ? `<div style="font-size:16px; margin-bottom:12px;">내 앞 대기 인원: <strong>${data.ahead_count}명</strong></div>` : ""}
+          <div class="ticket-detail">
+            <div><strong>예약자:</strong> ${data.customer_name}</div>
+            <div><strong>결제 상태:</strong> ${PAY_TEXT[data.payment_status] || data.payment_status} (${data.total_price.toLocaleString()}원)</div>
+            <div style="margin-top:6px;"><strong>예약 빵 목록:</strong><br/>${itemStr}</div>
+          </div>
         </div>`;
     }
 
     loadBreads();
-    setInterval(loadBreads, 10000);
+    setInterval(() => {
+      loadBreads();
+      if (document.getElementById("sec-status").classList.contains("active") && document.getElementById("search-num").value) {
+        checkStatus();
+      }
+    }, 5000);
   </script>
 </body>
 </html>

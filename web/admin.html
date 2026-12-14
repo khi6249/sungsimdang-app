@@ -5,100 +5,288 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>성심당 직원·운영자 관리</title>
   <style>
-    body { font-family: sans-serif; max-width: 900px; margin: 0 auto; padding: 16px; background: #f4f5f7; }
-    h1 { color: #333; }
-    .card { background: #fff; padding: 16px; border-radius: 10px; margin-bottom: 16px; box-shadow: 0 2px 6px rgba(0,0,0,0.06); }
-    table { width: 100%; border-collapse: collapse; margin-top: 8px; }
-    th, td { border: 1px solid #ddd; padding: 8px; text-align: center; }
-    th { background: #eee; }
-    button { padding: 6px 10px; border: none; border-radius: 5px; cursor: pointer; background: #7a421d; color: #fff; }
-    .btn-gray { background: #666; }
+    * { box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      margin: 0; background: #f3f5f8; color: #222;
+    }
+
+    /* 로그인 화면 */
+    #login-screen {
+      min-height: 100vh; display: flex; align-items: center; justify-content: center;
+      background: linear-gradient(135deg, #5a2e14 0%, #8c5230 100%); padding: 16px;
+    }
+    .login-card {
+      background: #fff; width: 100%; max-width: 360px; padding: 32px 24px;
+      border-radius: 16px; box-shadow: 0 12px 30px rgba(0,0,0,0.2); text-align: center;
+    }
+    .login-card h1 { margin: 0 0 8px; font-size: 22px; color: #5a2e14; }
+    .login-card p { margin: 0 0 24px; font-size: 13px; color: #666; }
+    .login-card input {
+      width: 100%; padding: 14px; font-size: 20px; text-align: center; letter-spacing: 6px;
+      border: 1px solid #ccc; border-radius: 10px; margin-bottom: 12px;
+    }
+    .login-card button {
+      width: 100%; padding: 14px; border: none; border-radius: 10px;
+      background: #6b3a1e; color: #fff; font-size: 16px; font-weight: 700; cursor: pointer;
+    }
+    .login-error { color: #d93025; font-size: 13px; margin-top: 10px; min-height: 18px; }
+
+    /* 대시보드 화면 */
+    #dashboard-screen { display: none; max-width: 1000px; margin: 0 auto; padding-bottom: 40px; }
+    .topbar {
+      background: #2c2420; color: #fff; padding: 14px 20px;
+      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;
+    }
+    .topbar h2 { margin: 0; font-size: 18px; }
+    .topbar-actions { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+
+    .kpi-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; padding: 16px 16px 0; }
+    .kpi-card {
+      background: #fff; padding: 16px; border-radius: 12px; text-align: center;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.05);
+    }
+    .kpi-label { font-size: 13px; color: #666; }
+    .kpi-value { font-size: 26px; font-weight: 800; margin-top: 4px; color: #2c2420; }
+
+    .nav-tabs { display: flex; gap: 8px; padding: 16px; overflow-x: auto; }
+    .nav-btn {
+      padding: 10px 16px; border: none; border-radius: 99px; background: #e4e7ec;
+      color: #444; font-weight: 600; font-size: 14px; cursor: pointer; white-space: nowrap;
+    }
+    .nav-btn.active { background: #6b3a1e; color: #fff; }
+
+    .panel { display: none; padding: 0 16px; }
+    .panel.active { display: block; }
+    .card {
+      background: #fff; padding: 20px; border-radius: 12px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.05); margin-bottom: 16px; overflow-x: auto;
+    }
+    .card h3 { margin: 0 0 14px; font-size: 16px; color: #333; }
+
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th, td { border-bottom: 1px solid #eee; padding: 10px 8px; text-align: center; }
+    th { background: #f8f9fa; color: #555; font-weight: 600; }
+
+    button {
+      padding: 7px 12px; border: none; border-radius: 6px; cursor: pointer;
+      background: #6b3a1e; color: #fff; font-weight: 600; font-size: 13px;
+    }
+    .btn-blue { background: #1a73e8; }
+    .btn-green { background: #1e8e3e; }
     .btn-red { background: #d93025; }
-    .badge-mobile { background: #1a73e8; color: #fff; padding: 2px 6px; border-radius: 4px; font-size: 12px; }
-    .badge-onsite { background: #e37400; color: #fff; padding: 2px 6px; border-radius: 4px; font-size: 12px; }
+    .btn-gray { background: #666; }
+
+    .badge { padding: 3px 8px; border-radius: 99px; font-size: 12px; font-weight: 700; }
+    .b-mobile { background: #e8f0fe; color: #1967d2; }
+    .b-onsite { background: #fef3e0; color: #d97706; }
+    .s-WAITING { background: #eef2ff; color: #3730a3; }
+    .s-CALLED { background: #fef9c3; color: #a16207; }
+    .s-COMPLETED { background: #dcfce7; color: #166534; }
+
+    .onsite-row {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 10px 0; border-bottom: 1px solid #f0f0f0;
+    }
+    .summary-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; margin-bottom: 16px; }
+    .summary-box { background: #faf7f2; border: 1px solid #eadfd2; padding: 12px; border-radius: 10px; text-align: center; }
   </style>
 </head>
 <body>
-  <h1>🛠️ 성심당 직원·운영자 화면</h1>
-  <div class="card">
-    관리자 PIN: <input type="password" id="admin-pin" value="1234" style="width:80px; padding:6px;" />
-    <button onclick="refreshAll()">새로고침 / 인증</button>
+
+  <!-- 1. 관리자 PIN 로그인 화면 -->
+  <div id="login-screen">
+    <div class="login-card">
+      <h1>🥖 성심당 관리자</h1>
+      <p>직원·운영자 전용 PIN 번호를 입력하세요</p>
+      <input type="password" id="pin-input" maxlength="10" placeholder="••••"
+             onkeydown="if(event.key==='Enter') doLogin()" />
+      <button onclick="doLogin()">로그인</button>
+      <div class="login-error" id="login-error"></div>
+    </div>
   </div>
 
-  <div class="card">
-    <h3>1. 빵별 회차 생산 수량 등록 및 품절 관리</h3>
-    <table>
-      <thead><tr><th>빵 이름</th><th>현재 남은 수량</th><th>생산 수량 추가(+)</th><th>품절 처리</th></tr></thead>
-      <tbody id="admin-breads"></tbody>
-    </table>
-  </div>
+  <!-- 2. 관리자 대시보드 화면 -->
+  <div id="dashboard-screen">
+    <div class="topbar">
+      <h2>🛠️ 성심당 대기·픽업 운영 대시보드</h2>
+      <div class="topbar-actions">
+        <span style="opacity:0.8;">5초 자동 갱신 중</span>
+        <button class="btn-gray" onclick="refreshAll()">수동 새로고침</button>
+        <button class="btn-red" onclick="doLogout()">로그아웃</button>
+      </div>
+    </div>
 
-  <div class="card">
-    <h3>2. 현장 손님 대기 등록</h3>
-    <input type="text" id="onsite-name" placeholder="현장 손님 이름" style="padding:6px;" />
-    <div id="onsite-breads" style="margin: 8px 0;"></div>
-    <button onclick="registerOnsite()">현장 대기번호 발급</button>
-  </div>
+    <div class="kpi-grid">
+      <div class="kpi-card"><div class="kpi-label">대기 중</div><div class="kpi-value" id="kpi-wait">0</div></div>
+      <div class="kpi-card"><div class="kpi-label">호출 중</div><div class="kpi-value" id="kpi-call" style="color:#d97706;">0</div></div>
+      <div class="kpi-card"><div class="kpi-label">수령 완료</div><div class="kpi-value" id="kpi-done" style="color:#1e8e3e;">0</div></div>
+    </div>
 
-  <div class="card">
-    <h3>3. 통합 대기열 관리 (모바일 + 현장)</h3>
-    <table>
-      <thead><tr><th>번호</th><th>경로</th><th>이름</th><th>예약 내역</th><th>상태</th><th>상태 변경</th></tr></thead>
-      <tbody id="admin-waitings"></tbody>
-    </table>
-  </div>
+    <div class="nav-tabs">
+      <button class="nav-btn active" id="nav-queue" onclick="switchPanel('queue')">📋 통합 대기열</button>
+      <button class="nav-btn" id="nav-onsite" onclick="switchPanel('onsite')">🚶 현장 손님 등록</button>
+      <button class="nav-btn" id="nav-stock" onclick="switchPanel('stock')">🥖 빵 재고·생산 관리</button>
+      <button class="nav-btn" id="nav-summary" onclick="switchPanel('summary')">📊 영업 종료 정산</button>
+    </div>
 
-  <div class="card">
-    <h3>4. 영업 종료 후 당일 내역 조회</h3>
-    <button class="btn-gray" onclick="loadSummary()">당일 정산 내역 불러오기</button>
-    <div id="summary-area" style="margin-top:10px;"></div>
+    <!-- 패널 1: 통합 대기열 -->
+    <div class="panel active" id="panel-queue">
+      <div class="card">
+        <h3>모바일 + 현장 통합 대기열</h3>
+        <table>
+          <thead>
+            <tr><th>번호</th><th>경로</th><th>이름</th><th>예약 빵</th><th>금액/결제</th><th>상태</th><th>관리</th></tr>
+          </thead>
+          <tbody id="admin-waitings"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- 패널 2: 현장 손님 등록 -->
+    <div class="panel" id="panel-onsite">
+      <div class="card">
+        <h3>현장 줄서기 손님 대기 등록</h3>
+        <input type="text" id="onsite-name" placeholder="현장 손님 이름 입력"
+               style="width:100%; padding:10px; border:1px solid #ccc; border-radius:8px; margin-bottom:12px;" />
+        <div id="onsite-breads"></div>
+        <button style="width:100%; padding:12px; margin-top:14px; font-size:15px;" onclick="registerOnsite()">
+          현장 대기번호 발급 및 재고 차감
+        </button>
+      </div>
+    </div>
+
+    <!-- 패널 3: 빵 재고·생산 관리 -->
+    <div class="panel" id="panel-stock">
+      <div class="card">
+        <h3>이번 회차 빵별 생산 수량 등록 및 품절 처리</h3>
+        <table>
+          <thead><tr><th>빵 이름</th><th>현재 남은 수량</th><th>빠른 추가</th><th>직접 추가</th><th>품절 처리</th></tr></thead>
+          <tbody id="admin-breads"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- 패널 4: 영업 종료 정산 -->
+    <div class="panel" id="panel-summary">
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+          <h3 style="margin:0;">당일 영업 종료 정산 내역</h3>
+          <button class="btn-gray" onclick="loadSummary()">정산 새로고침</button>
+        </div>
+        <div id="summary-area">불러오는 중...</div>
+      </div>
+    </div>
   </div>
 
   <script>
+    let adminPin = sessionStorage.getItem("ssd_admin_pin") || "";
+    let onsiteCart = {};
+    let autoTimer = null;
+
     const STATUS_MAP = { WAITING: "대기", CALLED: "호출", COMPLETED: "수령 완료" };
+    const PAY_MAP = { UNPAID_RESERVED: "결제 예정", PAID_ONSITE: "결제 완료" };
+
     function getHeaders() {
-      return { "Content-Type": "application/json", "X-Admin-Pin": document.getElementById("admin-pin").value };
+      return { "Content-Type": "application/json", "X-Admin-Pin": adminPin };
+    }
+
+    async function doLogin() {
+      const pin = document.getElementById("pin-input").value.trim();
+      if (!pin) return;
+      const res = await fetch("/api/admin/waitings", { headers: { "X-Admin-Pin": pin } });
+      if (!res.ok) {
+        document.getElementById("login-error").innerText = "PIN 번호가 올바르지 않습니다.";
+        return;
+      }
+      adminPin = pin;
+      sessionStorage.setItem("ssd_admin_pin", pin);
+      document.getElementById("login-error").innerText = "";
+      enterDashboard();
+    }
+
+    function enterDashboard() {
+      document.getElementById("login-screen").style.display = "none";
+      document.getElementById("dashboard-screen").style.display = "block";
+      refreshAll();
+      if (autoTimer) clearInterval(autoTimer);
+      autoTimer = setInterval(refreshAll, 5000);
+    }
+
+    function doLogout() {
+      adminPin = "";
+      sessionStorage.removeItem("ssd_admin_pin");
+      if (autoTimer) clearInterval(autoTimer);
+      document.getElementById("pin-input").value = "";
+      document.getElementById("dashboard-screen").style.display = "none";
+      document.getElementById("login-screen").style.display = "flex";
+    }
+
+    function switchPanel(name) {
+      document.querySelectorAll(".nav-btn").forEach(b => b.classList.remove("active"));
+      document.querySelectorAll(".panel").forEach(p => p.classList.remove("active"));
+      document.getElementById(`nav-${name}`).classList.add("active");
+      document.getElementById(`panel-${name}`).classList.add("active");
+      if (name === "summary") loadSummary();
     }
 
     async function loadAdminBreads() {
       const res = await fetch("/api/breads");
       const breads = await res.json();
+
       document.getElementById("admin-breads").innerHTML = breads.map(b => `
         <tr>
-          <td>${b.name}</td>
-          <td><strong>${b.remaining_qty}개</strong> ${b.is_sold_out ? "(품절)" : ""}</td>
+          <td><strong>${b.name}</strong></td>
+          <td><strong>${b.remaining_qty}개</strong> ${b.is_sold_out ? '<span style="color:#d93025;">(품절)</span>' : ""}</td>
           <td>
-            <input type="number" id="add-${b.id}" value="10" min="1" style="width:60px;" />
+            <button class="btn-blue" onclick="restock(${b.id}, 'add', 10)">+10</button>
+            <button class="btn-blue" onclick="restock(${b.id}, 'add', 20)">+20</button>
+          </td>
+          <td>
+            <input type="number" id="add-${b.id}" value="5" min="1" style="width:55px; padding:5px;" />
             <button onclick="restock(${b.id}, 'add')">추가</button>
           </td>
-          <td><button class="btn-red" onclick="restock(${b.id}, 'reset')">0으로 초기화</button></td>
-        </tr>
-      `).join("");
+          <td><button class="btn-red" onclick="restock(${b.id}, 'reset')">품절(0)</button></td>
+        </tr>`).join("");
 
-      document.getElementById("onsite-breads").innerHTML = breads.map(b => `
-        <span style="margin-right:12px;">
-          ${b.name}(남음:${b.remaining_qty}):
-          <input type="number" id="onsite-qty-${b.id}" value="0" min="0" max="${b.remaining_qty}" style="width:50px;" ${b.is_sold_out ? "disabled" : ""} />
-        </span>
-      `).join("");
+      document.getElementById("onsite-breads").innerHTML = breads.map(b => {
+        const q = Math.min(onsiteCart[b.id] || 0, b.remaining_qty);
+        onsiteCart[b.id] = q;
+        return `
+          <div class="onsite-row">
+            <div><strong>${b.name}</strong> (${b.price.toLocaleString()}원) · 남은 수량: <strong>${b.remaining_qty}개</strong></div>
+            <div style="display:flex; align-items:center; gap:8px;">
+              <button class="btn-gray" onclick="changeOnsiteQty(${b.id}, -1, ${b.remaining_qty})" ${b.is_sold_out || q <= 0 ? "disabled" : ""}>-</button>
+              <span style="min-width:20px; text-align:center; font-weight:700;">${q}</span>
+              <button onclick="changeOnsiteQty(${b.id}, 1, ${b.remaining_qty})" ${b.is_sold_out || q >= b.remaining_qty ? "disabled" : ""}>+</button>
+            </div>
+          </div>`;
+      }).join("");
     }
 
-    async function restock(id, mode) {
-      const qty = parseInt(document.getElementById(`add-${id}`).value || 0);
+    function changeOnsiteQty(id, delta, max) {
+      const next = (onsiteCart[id] || 0) + delta;
+      if (next < 0 || next > max) return;
+      onsiteCart[id] = next;
+      loadAdminBreads();
+    }
+
+    async function restock(id, mode, presetQty) {
+      const qty = presetQty || parseInt(document.getElementById(`add-${id}`).value || 0);
       const res = await fetch(`/api/admin/breads/${id}/restock`, {
         method: "POST", headers: getHeaders(), body: JSON.stringify({ mode, qty })
       });
       if (!res.ok) return alert((await res.json()).error);
-      refreshAll();
+      loadAdminBreads();
     }
 
     async function registerOnsite() {
       const name = document.getElementById("onsite-name").value.trim();
-      const resBreads = await (await fetch("/api/breads")).json();
-      const items = resBreads.map(b => ({
-        bread_id: b.id,
-        quantity: parseInt(document.getElementById(`onsite-qty-${b.id}`).value || 0)
-      })).filter(i => i.quantity > 0);
+      if (!name) return alert("현장 손님 이름을 입력해 주세요.");
+      const items = Object.entries(onsiteCart)
+        .filter(([_, q]) => q > 0)
+        .map(([id, q]) => ({ bread_id: parseInt(id), quantity: q }));
+      if (items.length === 0) return alert("최소 1개 이상의 빵을 선택해 주세요.");
 
       const res = await fetch("/api/waitings", {
         method: "POST", headers: getHeaders(),
@@ -106,28 +294,38 @@
       });
       const data = await res.json();
       if (!res.ok) return alert(data.error);
-      alert(`현장 대기 번호 ${data.waiting_number}번 발급 완료`);
+
+      alert(`현장 대기 번호 ${data.waiting_number}번 발급 완료!`);
+      onsiteCart = {};
       document.getElementById("onsite-name").value = "";
       refreshAll();
+      switchPanel("queue");
     }
 
     async function loadWaitings() {
       const res = await fetch("/api/admin/waitings", { headers: getHeaders() });
-      if (!res.ok) return alert("PIN 번호를 확인해 주세요.");
+      if (res.status === 401) return doLogout();
       const list = await res.json();
-      document.getElementById("admin-waitings").innerHTML = list.map(w => `
-        <tr>
-          <td><strong>${w.waiting_number}</strong></td>
-          <td><span class="${w.channel === 'MOBILE' ? 'badge-mobile' : 'badge-onsite'}">${w.channel === 'MOBILE' ? '모바일' : '현장'}</span></td>
-          <td>${w.customer_name}</td>
-          <td>${w.items.map(i => `${i.name} ${i.quantity}`).join(", ")}</td>
-          <td><strong>${STATUS_MAP[w.status]}</strong></td>
-          <td>
-            <button class="btn-gray" onclick="changeStatus(${w.id}, 'CALLED')">호출</button>
-            <button onclick="changeStatus(${w.id}, 'COMPLETED')">결제확인·수령완료</button>
-          </td>
-        </tr>
-      `).join("");
+
+      document.getElementById("kpi-wait").innerText = list.filter(w => w.status === "WAITING").length;
+      document.getElementById("kpi-call").innerText = list.filter(w => w.status === "CALLED").length;
+      document.getElementById("kpi-done").innerText = list.filter(w => w.status === "COMPLETED").length;
+
+      document.getElementById("admin-waitings").innerHTML = list.length === 0
+        ? `<tr><td colspan="7" style="padding:24px; color:#888;">오늘 등록된 대기 손님이 없습니다.</td></tr>`
+        : list.map(w => `
+          <tr>
+            <td><strong>${w.waiting_number}번</strong></td>
+            <td><span class="badge ${w.channel === 'MOBILE' ? 'b-mobile' : 'b-onsite'}">${w.channel === 'MOBILE' ? '모바일' : '현장'}</span></td>
+            <td>${w.customer_name}</td>
+            <td>${w.items.map(i => `${i.name} ${i.quantity}`).join(", ")}</td>
+            <td>${w.total_price.toLocaleString()}원<br/><small style="color:#666;">${PAY_MAP[w.payment_status] || ""}</small></td>
+            <td><span class="badge s-${w.status}">${STATUS_MAP[w.status]}</span></td>
+            <td>
+              ${w.status === "WAITING" ? `<button class="btn-blue" onclick="changeStatus(${w.id}, 'CALLED')">호출</button>` : ""}
+              ${w.status !== "COMPLETED" ? `<button class="btn-green" onclick="changeStatus(${w.id}, 'COMPLETED')">결제·수령완료</button>` : `<span style="color:#888;">완료됨</span>`}
+            </td>
+          </tr>`).join("");
     }
 
     async function changeStatus(id, status) {
@@ -139,21 +337,42 @@
 
     async function loadSummary() {
       const res = await fetch("/api/admin/summary", { headers: getHeaders() });
-      if (!res.ok) return alert("PIN 인증 실패");
+      if (!res.ok) return;
       const data = await res.json();
-      const breadRows = data.bread_summary.map(b => `<li>${b.name}: 총 <strong>${b.total_reserved}개</strong> 예약</li>`).join("");
-      const waitRows = data.waiting_summary.map(w =>
-        `<tr><td>${w.waiting_number}</td><td>${w.channel}</td><td>${w.customer_name}</td><td>${w.total_price.toLocaleString()}원</td><td>${STATUS_MAP[w.status]}</td></tr>`
-      ).join("");
+      const breadCards = data.bread_summary.map(b => `
+        <div class="summary-box">
+          <div style="font-size:13px; color:#666;">${b.name}</div>
+          <div style="font-size:20px; font-weight:800; color:#6b3a1e; margin-top:4px;">${b.total_reserved}개</div>
+        </div>`).join("");
+      const waitRows = data.waiting_summary.map(w => `
+        <tr>
+          <td><strong>${w.waiting_number}번</strong></td>
+          <td>${w.channel === "MOBILE" ? "모바일" : "현장"}</td>
+          <td>${w.customer_name}</td>
+          <td>${w.total_price.toLocaleString()}원 (${PAY_MAP[w.payment_status] || ""})</td>
+          <td><span class="badge s-${w.status}">${STATUS_MAP[w.status]}</span></td>
+        </tr>`).join("");
       document.getElementById("summary-area").innerHTML = `
-        <h4>당일 빵별 예약 합계</h4><ul>${breadRows}</ul>
-        <h4>당일 대기 번호별 최종 상태</h4>
-        <table><thead><tr><th>번호</th><th>경로</th><th>이름</th><th>금액</th><th>최종 상태</th></tr></thead><tbody>${waitRows}</tbody></table>
-      `;
+        <div class="summary-grid">${breadCards}</div>
+        <table>
+          <thead><tr><th>번호</th><th>경로</th><th>이름</th><th>결제 금액/상태</th><th>최종 상태</th></tr></thead>
+          <tbody>${waitRows || '<tr><td colspan="5">내역 없음</td></tr>'}</tbody>
+        </table>`;
     }
 
-    function refreshAll() { loadAdminBreads(); loadWaitings(); }
-    refreshAll();
+    function refreshAll() {
+      if (!adminPin) return;
+      loadAdminBreads();
+      loadWaitings();
+    }
+
+    // 기존 세션에 PIN이 남아있으면 자동 검증 후 입장
+    if (adminPin) {
+      fetch("/api/admin/waitings", { headers: getHeaders() }).then(r => {
+        if (r.ok) enterDashboard();
+        else doLogout();
+      });
+    }
   </script>
 </body>
 </html>
